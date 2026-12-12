@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Approve Offer | Quorum Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Quorum Admin</h2>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="manage-users.html">Buyers & Dealers</a>
+    <a href="manage-pools.html">Manage Pools</a>
+    <a href="dealer-bids.html">View Dealer Bids</a>
+    <a href="approve-offer.html" class="active">Approve Offers</a>
+    <a href="admin-login.html" style="margin-top:auto; color:#f87171;">Logout</a>
+  </div>
+
+  <div class="main">
+    <div class="header"><h1>Review & Publish Winning Offer</h1></div>
+
+    <div id="publishBanner" style="display:none; background:#dcfce7; color:#166534; padding:16px; border-radius:8px; margin-bottom:20px; font-weight:600;">
+      Offer Approved & Published on Quorum! All pool members can now claim their QR redemption voucher.
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>Target Pool Details</h3>
+        <p id="poolTitle" style="font-size:1.3rem; margin-bottom:8px;">Pool #101 — Ergonomic Office Chairs</p>
+        <div id="poolMeta" style="color:#475569; line-height:1.6;"></div>
+      </div>
+      <div class="card">
+        <h3>Selected Winning Dealer Bid</h3>
+        <p id="dealerTitle" style="font-size:1.3rem; color:#16a34a; margin-bottom:8px;">Metro Electronics</p>
+        <div id="bidMeta" style="color:#475569; line-height:1.6;"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label style="font-weight:600; display:block; margin-bottom:8px;">Buyer Redemption Instructions / Offer Note</label>
+      <textarea id="offerNote" rows="3" style="width:100%; padding:12px; border:1px solid #cbd5e1; border-radius:6px; margin-bottom:16px;">Quorum target reached! Present your generated QR code at checkout or delivery to claim the group discount.</textarea>
+      <button id="approveBtn" class="btn btn-success" style="padding:12px 24px; font-size:1rem;" onclick="publishOffer()">Approve & Publish Offer</button>
+    </div>
+  </div>
+
+  <script src="js/admin.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const bidId = parseInt(params.get('bidId')) || 201;
+    const bid = sampleBids.find(b => b.id === bidId) || sampleBids[0];
+    const pool = samplePools.find(p => p.id === bid.poolId) || samplePools[0];
+    const savings = Math.round(((pool.basePrice - bid.price) / pool.basePrice) * 100);
+
+    document.getElementById('poolTitle').innerText = `Pool #${pool.id} — ${pool.product}`;
+    document.getElementById('poolMeta').innerHTML = `
+      Base Retail Price: <strong>₹${pool.basePrice.toLocaleString()}</strong><br>
+      Buyers Joined: <strong>${pool.joined} / ${pool.target}</strong><br>
+      Deadline: <strong>${pool.deadline}</strong>
+    `;
+
+    document.getElementById('dealerTitle').innerText = `${bid.dealer} — ₹${bid.price.toLocaleString()} / unit`;
+    document.getElementById('bidMeta').innerHTML = `
+      Group Discount Savings: <strong>${savings}% OFF</strong><br>
+      Delivery Timeline: <strong>${bid.delivery}</strong><br>
+      Dealer Terms: <strong>${bid.notes}</strong>
+    `;
+
+    function publishOffer() {
+      document.getElementById('publishBanner').style.display = 'block';
+      const btn = document.getElementById('approveBtn');
+      btn.innerText = 'Published ✓';
+      btn.disabled = true;
+      btn.style.opacity = '0.7';
+    }
+  </script>
+</body>
+</html>

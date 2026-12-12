@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dealer Bids | Quorum Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Quorum Admin</h2>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="manage-users.html">Buyers & Dealers</a>
+    <a href="manage-pools.html">Manage Pools</a>
+    <a href="dealer-bids.html" class="active">View Dealer Bids</a>
+    <a href="approve-offer.html">Approve Offers</a>
+    <a href="admin-login.html" style="margin-top:auto; color:#f87171;">Logout</a>
+  </div>
+
+  <div class="main">
+    <div class="header">
+      <h1>Compare Dealer Bids</h1>
+      <select id="poolFilter" onchange="renderBids()" style="padding:10px; border-radius:6px; border:1px solid #cbd5e1;">
+        <option value="all">All Pools</option>
+        <option value="101">Pool #101 — Ergonomic Office Chairs</option>
+        <option value="102">Pool #102 — 27-inch IPS Monitors</option>
+      </select>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Bid ID</th>
+          <th>Pool ID</th>
+          <th>Dealer Name</th>
+          <th>Offered Price / Unit</th>
+          <th>Min Order Qty</th>
+          <th>Delivery</th>
+          <th>Terms & Warranty</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="bidsTableBody"></tbody>
+    </table>
+  </div>
+
+  <script src="js/admin.js"></script>
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('poolId')) {
+      document.getElementById('poolFilter').value = urlParams.get('poolId');
+    }
+
+    function renderBids() {
+      const selectedPool = document.getElementById('poolFilter').value;
+      const tbody = document.getElementById('bidsTableBody');
+      tbody.innerHTML = '';
+      const filtered = selectedPool === 'all' ? sampleBids : sampleBids.filter(b => b.poolId == selectedPool);
+
+      filtered.forEach(bid => {
+        tbody.innerHTML += `
+          <tr>
+            <td>#${bid.id}</td>
+            <td>Pool #${bid.poolId}</td>
+            <td><strong>${bid.dealer}</strong></td>
+            <td style="color:#16a34a; font-weight:700;">₹${bid.price.toLocaleString()}</td>
+            <td>${bid.minQty} units</td>
+            <td>${bid.delivery}</td>
+            <td>${bid.notes}</td>
+            <td><a href="approve-offer.html?bidId=${bid.id}" class="btn btn-success">Select Offer</a></td>
+          </tr>`;
+      });
+    }
+
+    renderBids();
+  </script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Manage Buyers & Dealers | Quorum Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Quorum Admin</h2>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="manage-users.html" class="active">Buyers & Dealers</a>
+    <a href="manage-pools.html">Manage Pools</a>
+    <a href="dealer-bids.html">View Dealer Bids</a>
+    <a href="approve-offer.html">Approve Offers</a>
+    <a href="admin-login.html" style="margin-top:auto; color:#f87171;">Logout</a>
+  </div>
+
+  <div class="main">
+    <div class="header">
+      <h1>Buyers & Dealers</h1>
+      <div>
+        <button class="btn btn-primary" onclick="renderUsers('all')">All</button>
+        <button class="btn btn-primary" onclick="renderUsers('Buyer')">Buyers</button>
+        <button class="btn btn-primary" onclick="renderUsers('Dealer')">Dealers</button>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Role</th>
+          <th>Business Name</th>
+          <th>GST / License</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="usersTableBody"></tbody>
+    </table>
+  </div>
+
+  <script src="js/admin.js"></script>
+  <script>
+    function renderUsers(filter = 'all') {
+      const tbody = document.getElementById('usersTableBody');
+      tbody.innerHTML = '';
+      const filtered = filter === 'all' ? sampleUsers : sampleUsers.filter(u => u.role === filter);
+
+      filtered.forEach(user => {
+        const actions = (user.role === 'Dealer' && user.status === 'pending')
+          ? `<button class="btn btn-success" onclick="updateDealerStatus(${user.id}, 'verified')">Verify</button>
+             <button class="btn btn-danger" onclick="updateDealerStatus(${user.id}, 'rejected')">Reject</button>`
+          : '—';
+
+        tbody.innerHTML += `
+          <tr>
+            <td>#${user.id}</td>
+            <td>${user.name}</td>
+            <td>${user.role}</td>
+            <td>${user.business}</td>
+            <td>${user.gst}</td>
+            <td><span class="badge ${user.status}">${user.status.toUpperCase()}</span></td>
+            <td>${actions}</td>
+          </tr>`;
+      });
+    }
+
+    function updateDealerStatus(id, newStatus) {
+      const user = sampleUsers.find(u => u.id === id);
+      if (user) user.status = newStatus;
+      renderUsers('all');
+    }
+
+    renderUsers();
+  </script>
+</body>
+</html>
