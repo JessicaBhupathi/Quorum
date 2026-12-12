@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Dashboard | Quorum</title>
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Quorum Admin</h2>
+    <a href="dashboard.html" class="active">Dashboard</a>
+    <a href="manage-users.html">Buyers & Dealers</a>
+    <a href="manage-pools.html">Manage Pools</a>
+    <a href="dealer-bids.html">View Dealer Bids</a>
+    <a href="approve-offer.html">Approve Offers</a>
+    <a href="admin-login.html" style="margin-top:auto; color:#f87171;">Logout</a>
+  </div>
+
+  <div class="main">
+    <div class="header"><h1>Platform Overview</h1></div>
+    <div class="cards">
+      <div class="card"><h3>Registered Buyers</h3><p>142</p></div>
+      <div class="card"><h3>Verified Dealers</h3><p>18 (1 Pending)</p></div>
+      <div class="card"><h3>Active Pools</h3><p>6</p></div>
+      <div class="card"><h3>QR Redemptions</h3><p>89 / 110</p></div>
+    </div>
+
+    <h3 style="margin-bottom:12px;">Recent Platform Activity</h3>
+    <table>
+      <thead><tr><th>Event</th><th>Details</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>New Dealer Signup</td><td>Metro Electronics (GST: 37AABCU9603R1ZM)</td><td><span class="badge pending">Needs Verification</span></td></tr>
+        <tr><td>Pool Target Reached</td><td>Pool #102 — 27-inch IPS Monitors (30/30 joined)</td><td><span class="badge open">Ready for Bids</span></td></tr>
+        <tr><td>QR Voucher Redeemed</td><td>Buyer #14 claimed code GB-9921</td><td><span class="badge verified">Completed</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>
