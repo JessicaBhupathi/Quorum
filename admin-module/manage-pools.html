@@ -17,7 +17,7 @@
     <a href="manage-pools.html" class="active">Manage Pools</a>
     <a href="dealer-bids.html">View Dealer Bids</a>
     <a href="approve-offer.html">Approve Offers</a>
-    <a href="admin-login.html" style="margin-top:auto; color:#f87171;">Logout</a>
+    <a href="#" onclick="logoutUser(); return false;" style="margin-top:auto; color:#f87171;">Logout</a>
   </div>
 
   <div class="main">
@@ -26,8 +26,8 @@
     <form id="createPoolForm" class="form-grid">
       <input type="text" id="pName" placeholder="Product Name" required>
       <input type="text" id="pCat" placeholder="Category (e.g. Electronics)" required>
-      <input type="number" id="pTarget" placeholder="Target Buyers (Quorum)" required>
-      <input type="number" id="pPrice" placeholder="Base Price (₹)" required>
+      <input type="number" id="pTarget" placeholder="Target Buyers (Quorum)" min="2" required>
+      <input type="number" id="pPrice" placeholder="Base Price (₹)" min="1" required>
       <input type="date" id="pDeadline" required>
       <button type="submit" class="btn btn-primary">+ Create Pool</button>
     </form>
@@ -51,35 +51,36 @@
 
   <script src="js/admin.js"></script>
   <script>
-    function renderPools() {
+    checkRoleAccess('admin');
+
+    async function renderPools() {
+      const pools = await fetchPools();
       const tbody = document.getElementById('poolsTableBody');
       tbody.innerHTML = '';
-      samplePools.forEach(pool => {
+
+      pools.forEach(pool => {
         tbody.innerHTML += `
           <tr>
             <td>#${pool.id}</td>
-            <td><strong>${pool.product}</strong></td>
+            <td><strong>${pool.product_name}</strong></td>
             <td>${pool.category}</td>
-            <td>${pool.joined} / ${pool.target} Buyers</td>
-            <td>₹${pool.basePrice.toLocaleString()}</td>
+            <td>${pool.joined_qty} / ${pool.target_qty} Buyers</td>
+            <td>₹${Number(pool.base_price).toLocaleString()}</td>
             <td>${pool.deadline}</td>
-            <td><span class="badge ${pool.status}">${pool.status.toUpperCase()}</span></td>
+            <td><span class="badge ${pool.status === 'published' ? 'approved' : pool.status}">${pool.status.toUpperCase()}</span></td>
             <td><a href="dealer-bids.html?poolId=${pool.id}" class="btn btn-primary">View Bids</a></td>
           </tr>`;
       });
     }
 
-    document.getElementById('createPoolForm').addEventListener('submit', function(e) {
+    document.getElementById('createPoolForm').addEventListener('submit', async function(e) {
       e.preventDefault();
-      samplePools.push({
-        id: samplePools.length + 101,
-        product: document.getElementById('pName').value,
-        category: document.getElementById('pCat').value,
-        target: parseInt(document.getElementById('pTarget').value),
-        joined: 0,
-        basePrice: parseInt(document.getElementById('pPrice').value),
-        deadline: document.getElementById('pDeadline').value,
-        status: 'open'
+      await createPoolAPI({
+        product_name: document.getElementById('pName').value.trim(),
+        category: document.getElementById('pCat').value.trim(),
+        target_qty: parseInt(document.getElementById('pTarget').value),
+        base_price: parseInt(document.getElementById('pPrice').value),
+        deadline: document.getElementById('pDeadline').value
       });
       this.reset();
       renderPools();

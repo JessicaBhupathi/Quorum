@@ -13,7 +13,7 @@
     <a href="manage-pools.html">Manage Pools</a>
     <a href="dealer-bids.html">View Dealer Bids</a>
     <a href="approve-offer.html">Approve Offers</a>
-    <a href="admin-login.html" style="margin-top:auto; color:#f87171;">Logout</a>
+    <a href="#" onclick="logoutUser(); return false;" style="margin-top:auto; color:#f87171;">Logout</a>
   </div>
 
   <div class="main">
@@ -21,8 +21,8 @@
       <h1>Buyers & Dealers</h1>
       <div>
         <button class="btn btn-primary" onclick="renderUsers('all')">All</button>
-        <button class="btn btn-primary" onclick="renderUsers('Buyer')">Buyers</button>
-        <button class="btn btn-primary" onclick="renderUsers('Dealer')">Dealers</button>
+        <button class="btn btn-primary" onclick="renderUsers('buyer')">Buyers</button>
+        <button class="btn btn-primary" onclick="renderUsers('dealer')">Dealers</button>
       </div>
     </div>
 
@@ -31,6 +31,7 @@
         <tr>
           <th>ID</th>
           <th>Name</th>
+          <th>Email</th>
           <th>Role</th>
           <th>Business Name</th>
           <th>GST / License</th>
@@ -44,34 +45,41 @@
 
   <script src="js/admin.js"></script>
   <script>
-    function renderUsers(filter = 'all') {
+    checkRoleAccess('admin');
+    let currentFilter = 'all';
+
+    async function renderUsers(filter = currentFilter) {
+      currentFilter = filter;
+      const users = await fetchUsers();
       const tbody = document.getElementById('usersTableBody');
       tbody.innerHTML = '';
-      const filtered = filter === 'all' ? sampleUsers : sampleUsers.filter(u => u.role === filter);
+
+      const filtered = filter === 'all' ? users : users.filter(u => u.role.toLowerCase() === filter);
 
       filtered.forEach(user => {
-        const actions = (user.role === 'Dealer' && user.status === 'pending')
-          ? `<button class="btn btn-success" onclick="updateDealerStatus(${user.id}, 'verified')">Verify</button>
-             <button class="btn btn-danger" onclick="updateDealerStatus(${user.id}, 'rejected')">Reject</button>`
+        const isPendingDealer = user.role.toLowerCase() === 'dealer' && user.status === 'pending';
+        const actions = isPendingDealer
+          ? `<button class="btn btn-success" onclick="handleDealerAction(${user.id}, 'verified')">Verify</button>
+             <button class="btn btn-danger" onclick="handleDealerAction(${user.id}, 'rejected')">Reject</button>`
           : '—';
 
         tbody.innerHTML += `
           <tr>
             <td>#${user.id}</td>
-            <td>${user.name}</td>
-            <td>${user.role}</td>
-            <td>${user.business}</td>
-            <td>${user.gst}</td>
+            <td><strong>${user.name}</strong></td>
+            <td>${user.email || '—'}</td>
+            <td style="text-transform:capitalize;">${user.role}</td>
+            <td>${user.business_name || '-'}</td>
+            <td>${user.gst_number || '-'}</td>
             <td><span class="badge ${user.status}">${user.status.toUpperCase()}</span></td>
             <td>${actions}</td>
           </tr>`;
       });
     }
 
-    function updateDealerStatus(id, newStatus) {
-      const user = sampleUsers.find(u => u.id === id);
-      if (user) user.status = newStatus;
-      renderUsers('all');
+    async function handleDealerAction(id, newStatus) {
+      await updateDealerStatusAPI(id, newStatus);
+      renderUsers(currentFilter);
     }
 
     renderUsers();

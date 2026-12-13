@@ -6,26 +6,58 @@
   <link rel="stylesheet" href="css/admin.css">
   <style>
     body { justify-content: center; align-items: center; }
-    .login-box { background: #fff; padding: 36px; border-radius: 12px; width: 380px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-    input { width: 100%; padding: 12px; margin: 10px 0 18px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .login-box { background: #fff; padding: 36px; border-radius: 12px; width: 400px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    input { width: 100%; padding: 12px; margin: 8px 0 16px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .error-msg { color: #dc2626; font-size: 0.9rem; margin-bottom: 12px; display: none; }
+    .hint-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; font-size: 0.8rem; color: #475569; margin-top: 16px; line-height: 1.5; }
   </style>
 </head>
 <body>
   <div class="login-box">
-    <h2>Quorum Admin</h2>
-    <p style="color:#64748b; margin-bottom:20px;">Sign in to manage pools & approvals</p>
+    <h2>Quorum Portal Login</h2>
+    <p style="color:#64748b; margin-bottom:18px;">Sign in to access your authorized module</p>
+    <div id="errorMsg" class="error-msg"></div>
     <form id="loginForm">
-      <label>Admin Email</label>
+      <label>Email</label>
       <input type="email" id="email" value="admin@quorum.com" required>
       <label>Password</label>
       <input type="password" id="password" value="admin123" required>
-      <button type="submit" class="btn btn-primary" style="width:100%; padding:12px;">Login to Dashboard</button>
+      <button type="submit" class="btn btn-primary" style="width:100%; padding:12px;">Sign In</button>
     </form>
+    <div class="hint-box">
+      <strong>Role Access Test Accounts:</strong><br>
+      Admin: <code>admin@quorum.com</code> / <code>admin123</code><br>
+      Buyer: <code>buyer@quorum.com</code> / <code>buyer123</code><br>
+      Dealer: <code>dealer@quorum.com</code> / <code>dealer123</code>
+    </div>
   </div>
+
+  <script src="js/admin.js"></script>
   <script>
-    document.getElementById('loginForm').addEventListener('submit', function(e) {
+    document.getElementById('loginForm').addEventListener('submit', async function(e) {
       e.preventDefault();
-      window.location.href = 'dashboard.html';
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const errBox = document.getElementById('errorMsg');
+      errBox.style.display = 'none';
+
+      const result = await loginUser(email, password);
+      if (!result.success) {
+        errBox.innerText = result.message;
+        errBox.style.display = 'block';
+        return;
+      }
+
+      // Role-based routing
+      if (result.user.role === 'admin') {
+        window.location.href = 'dashboard.html';
+      } else if (result.user.role === 'buyer') {
+        alert('Authenticated as BUYER. Redirecting to Buyer Module...');
+        window.location.href = '../buyer-module/index.html';
+      } else if (result.user.role === 'dealer') {
+        alert('Authenticated as DEALER. Redirecting to Dealer Module...');
+        window.location.href = '../dealer-module/index.html';
+      }
     });
   </script>
 </body>

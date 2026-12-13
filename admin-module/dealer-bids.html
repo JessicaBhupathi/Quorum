@@ -13,7 +13,7 @@
     <a href="manage-pools.html">Manage Pools</a>
     <a href="dealer-bids.html" class="active">View Dealer Bids</a>
     <a href="approve-offer.html">Approve Offers</a>
-    <a href="admin-login.html" style="margin-top:auto; color:#f87171;">Logout</a>
+    <a href="#" onclick="logoutUser(); return false;" style="margin-top:auto; color:#f87171;">Logout</a>
   </div>
 
   <div class="main">
@@ -21,8 +21,6 @@
       <h1>Compare Dealer Bids</h1>
       <select id="poolFilter" onchange="renderBids()" style="padding:10px; border-radius:6px; border:1px solid #cbd5e1;">
         <option value="all">All Pools</option>
-        <option value="101">Pool #101 — Ergonomic Office Chairs</option>
-        <option value="102">Pool #102 — 27-inch IPS Monitors</option>
       </select>
     </div>
 
@@ -30,12 +28,14 @@
       <thead>
         <tr>
           <th>Bid ID</th>
-          <th>Pool ID</th>
+          <th>Pool</th>
           <th>Dealer Name</th>
           <th>Offered Price / Unit</th>
-          <th>Min Order Qty</th>
+          <th>Savings vs Base</th>
+          <th>Min Qty</th>
           <th>Delivery</th>
           <th>Terms & Warranty</th>
+          <th>Status</th>
           <th>Action</th>
         </tr>
       </thead>
@@ -45,33 +45,67 @@
 
   <script src="js/admin.js"></script>
   <script>
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('poolId')) {
-      document.getElementById('poolFilter').value = urlParams.get('poolId');
+    checkRoleAccess('admin');
+
+    let allPools = [];
+    let allBids = [];
+
+    async function initBidsPage() {
+      [allPools, allBids] = await Promise.all([fetchPools(), fetchBids()]);
+
+      const select = document.getElementById('poolFilter');
+      allPools.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `Pool #${p.id} — ${p.product_name}`;
+        select.appendChild(opt);
+      });
+
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('poolId')) {
+        select.value = urlParams.get('poolId');
+      }
+
+      renderBids();
     }
 
     function renderBids() {
       const selectedPool = document.getElementById('poolFilter').value;
       const tbody = document.getElementById('bidsTableBody');
       tbody.innerHTML = '';
-      const filtered = selectedPool === 'all' ? sampleBids : sampleBids.filter(b => b.poolId == selectedPool);
 
-      filtered.forEach(bid => {
+      const filtered = selectedPool === 'all' ? allBids : allBids.filter(b => b.pool_id == selectedPool);
+
+      // Sort lowest price first for easy comparison
+      filtered.sort((a, b) => a.offered_price - b.offered_price);
+
+      filtered.forEach((bid, index) => {
+        const pool = allPools.find(p => p.id === bid.pool_id);
+        const basePrice = pool ? pool.base_price : bid.offered_price;
+        const savingsPct = basePrice > 0 ? Math.round(((basePrice - bid.offered_price) / basePrice) * 100) : 0;
+        const bestTag = index === 0 && filtered.length > 1 ? ` <span class="badge verified">Best Price</span>` : '';
+
+        const actionCell = bid.status === 'pending'
+          ? `<a href="approve-offer.html?bidId=${bid.id}" class="btn btn-success">Select Offer</a>`
+          : `<span class="badge ${bid.status}">${bid.status.toUpperCase()}</span>`;
+
         tbody.innerHTML += `
           <tr>
             <td>#${bid.id}</td>
-            <td>Pool #${bid.poolId}</td>
-            <td><strong>${bid.dealer}</strong></td>
-            <td style="color:#16a34a; font-weight:700;">₹${bid.price.toLocaleString()}</td>
-            <td>${bid.minQty} units</td>
-            <td>${bid.delivery}</td>
-            <td>${bid.notes}</td>
-            <td><a href="approve-offer.html?bidId=${bid.id}" class="btn btn-success">Select Offer</a></td>
+            <td>Pool #${bid.pool_id}${pool ? ` (${pool.product_name})` : ''}</td>
+            <td><strong>${bid.dealer_name}</strong>${bestTag}</td>
+            <td style="color:#16a34a; font-weight:700;">₹${Number(bid.offered_price).toLocaleString()}</td>
+            <td><strong>${savingsPct}% OFF</strong></td>
+            <td>${bid.min_qty} units</td>
+            <td>${bid.delivery_days}</td>
+            <td>${bid.notes || '—'}</td>
+            <td><span class="badge ${bid.status}">${bid.status.toUpperCase()}</span></td>
+            <td>${actionCell}</td>
           </tr>`;
       });
     }
 
-    renderBids();
+    initBidsPage();
   </script>
 </body>
 </html>
