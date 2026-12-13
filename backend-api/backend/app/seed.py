@@ -10,21 +10,26 @@ try:
         name="Ravi Traders",
         email="dealer@example.com",
         password_hash="demo_hash_not_for_login",
-        role="dealer"
+        role="dealer",
+        business_name="Ravi Traders",
+        gst_number="GST-DEMO-001",
+        status="verified"
     )
 
     buyer1 = User(
         name="Arun",
         email="arun@example.com",
         password_hash="demo_hash_not_for_login",
-        role="buyer"
+        role="buyer",
+        status="verified"
     )
 
     buyer2 = User(
         name="Priya",
         email="priya@example.com",
         password_hash="demo_hash_not_for_login",
-        role="buyer"
+        role="buyer",
+        status="verified"
     )
 
     db.add_all([dealer, buyer1, buyer2])
