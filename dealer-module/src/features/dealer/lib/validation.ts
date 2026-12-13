@@ -1,0 +1,96 @@
+import { TIER_SIZES, type RegisterInput, type TierSize } from '../types';
+import { inr } from './format';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+/** Normalise an Indian mobile number to 10 digits, or return null if it is not one. */
+export function normalizePhone(raw: string): string | null {
+  let digits = raw.replace(/[\s\-().]/g, '');
+  if (digits.startsWith('+91')) digits = digits.slice(3);
+  else if (digits.startsWith('0091')) digits = digits.slice(4);
+  else if (digits.startsWith('91') && digits.length === 12) digits = digits.slice(2);
+  else if (digits.startsWith('0') && digits.length === 11) digits = digits.slice(1);
+  return /^[6-9][0-9]{9}$/.test(digits) ? digits : null;
+}
+
+export type RegisterValues = RegisterInput & { confirmPassword: string };
+export type RegisterErrors = Partial<Record<keyof RegisterValues, string>>;
+
+export function validateRegister(v: RegisterValues): RegisterErrors {
+  const e: RegisterErrors = {};
+  if (v.businessName.trim().length < 2) e.businessName = 'Enter your showroom or business name.';
+  if (v.ownerName.trim().length < 2) e.ownerName = 'Enter the owner or manager name.';
+  if (normalizePhone(v.phone) === null) e.phone = 'Enter a valid 10-digit Indian mobile number.';
+  if (!EMAIL.test(v.email.trim())) e.email = 'Enter a valid email address.';
+  if (!v.city) e.city = 'Choose the city you sell in.';
+  if (!GSTIN.test(v.gstin.trim().toUpperCase()))
+    e.gstin = 'Enter a valid 15-character GSTIN, for example 29ABCDE1234F1Z5.';
+  if (v.password.length < 8 || !/[A-Za-z]/.test(v.password) || !/[0-9]/.test(v.password))
+    e.password = 'Use at least 8 characters with a letter and a number.';
+  if (v.confirmPassword !== v.password) e.confirmPassword = 'Passwords do not match.';
+  return e;
+}
+
+/** Parse a price typed by a dealer ("55,800", "₹ 55800"). Returns null if not a valid amount. */
+export function parsePrice(raw: string): number | null {
+  const cleaned = raw.replace(/[\u20B9,\s]/g, '');
+  if (!/^[0-9]+$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return n >= 1 && n <= 100_000_000 ? n : null;
+}
+
+export type BidValues = Record<TierSize, string>;
+export interface BidValidation {
+  fieldErrors: Partial<Record<TierSize, string>>;
+  /** Present only when every field is valid. */
+  prices: Record<TierSize, number> | null;
+}
+
+/**
+ * Bid rules: every price is a whole rupee amount; the price can only stay the same or fall as
+ * the pool grows (5 >= 10 >= 15 >= 20 buyers); no price exceeds the standard price; and the
+ * full-pool price must be a real discount.
+ */
+export function validateBid(values: BidValues, standardPrice: number): BidValidation {
+  const fieldErrors: Partial<Record<TierSize, string>> = {};
+  const parsed: Partial<Record<TierSize, number>> = {};
+
+  for (const size of TIER_SIZES) {
+    const raw = values[size] ?? '';
+    if (raw.trim() === '') {
+      fieldErrors[size] = `Enter the price for ${size} buyers.`;
+      continue;
+    }
+    const price = parsePrice(raw);
+    if (price === null) {
+      fieldErrors[size] = 'Use whole rupees only, for example 55800.';
+      continue;
+    }
+    if (price > standardPrice) {
+      fieldErrors[size] = `Must not be above the standard price ${inr(standardPrice)}.`;
+      continue;
+    }
+    parsed[size] = price;
+  }
+
+  for (let i = 1; i < TIER_SIZES.length; i++) {
+    const size = TIER_SIZES[i];
+    const smaller = TIER_SIZES[i - 1];
+    const price = parsed[size];
+    const smallerPrice = parsed[smaller];
+    if (fieldErrors[size] || price === undefined || smallerPrice === undefined) continue;
+    if (price > smallerPrice) {
+      fieldErrors[size] = `Must be ${inr(smallerPrice)} or lower, the same as or below the ${smaller}-buyer price.`;
+    }
+  }
+
+  const top = TIER_SIZES[TIER_SIZES.length - 1];
+  const topPrice = parsed[top];
+  if (!fieldErrors[top] && topPrice !== undefined && topPrice >= standardPrice) {
+    fieldErrors[top] = `Offer a price below the standard ${inr(standardPrice)} at ${top} buyers.`;
+  }
+
+  const ok = Object.keys(fieldErrors).length === 0;
+  return { fieldErrors, prices: ok ? (parsed as Record<TierSize, number>) : null };
+}
