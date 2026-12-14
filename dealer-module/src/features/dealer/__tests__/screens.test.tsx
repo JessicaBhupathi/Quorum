@@ -109,8 +109,8 @@ describe('dashboard', () => {
     const stat = (label: string) => screen.getByText(label).parentElement!;
     expect(stat('Open pools to bid on')).toHaveTextContent('6');
     expect(stat('Closing within 48 hours')).toHaveTextContent('1');
-    expect(stat('Sealed bids waiting')).toHaveTextContent('1');
-    expect(stat('Pools won')).toHaveTextContent('1');
+    expect(stat('Pending bids')).toHaveTextContent('1');
+    expect(stat('Approved bids')).toHaveTextContent('1');
     expect(screen.getByRole('heading', { name: 'Pools closing soonest' })).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(screen.getByRole('heading', { name: 'Your latest bids' })).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe('available pools', () => {
     expect(within(ac).getByText('\u20B960,000')).toBeInTheDocument();
     expect(within(ac).getByRole('link', { name: /Place a bid/ })).toHaveAttribute('href', '/dealer/pools/p-ac-blr');
     const scooter = screen.getByRole('article', { name: 'Electric scooters' });
-    expect(within(scooter).getByText('Sealed, under review')).toBeInTheDocument();
+    expect(within(scooter).getByText('Pending')).toBeInTheDocument();
     expect(within(scooter).getByRole('link', { name: /View your bid/ })).toBeInTheDocument();
   });
   it('filters by city and category and explains an empty result', async () => {
@@ -213,13 +213,13 @@ describe('submit bid', () => {
     expect(await heading('My bids')).toBeInTheDocument();
     expect(screen.getByText(/Your sealed bid on Split AC, 1.5 ton was sent/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All (4)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sealed (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pending (2)' })).toBeInTheDocument();
   });
   it('shows an existing bid read-only instead of the form', async () => {
     signedInAs('dealer-b');
     renderAt('/dealer/pools/p-scooter-pune');
     expect(await heading('Your sealed bid', 2)).toBeInTheDocument();
-    expect(screen.getByText('Sealed, under review')).toBeInTheDocument();
+    expect(screen.getByText('Pending')).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: '\u20B91,03,000' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Review bid' })).not.toBeInTheDocument();
   });
@@ -261,9 +261,9 @@ describe('my bids', () => {
     expect(await heading('My bids')).toBeInTheDocument();
     const items = await screen.findAllByRole('listitem');
     expect(items).toHaveLength(3);
-    expect(screen.getByText('Sealed, under review')).toBeInTheDocument();
-    expect(screen.getByText('Won')).toBeInTheDocument();
-    expect(screen.getAllByText('Not selected').length).toBeGreaterThan(0);
+    expect(screen.getByText('Pending')).toBeInTheDocument();
+    expect(screen.getByText('Approved')).toBeInTheDocument();
+    expect(screen.getAllByText('Rejected').length).toBeGreaterThan(0);
     const won = within(screen.getByRole('heading', { name: 'Washing machines' }).closest('li')!);
     expect(won.getByText(/\u20B926,800/)).toBeInTheDocument();
     expect(won.getByText('(16% off)')).toBeInTheDocument();
@@ -274,10 +274,10 @@ describe('my bids', () => {
     renderAt('/dealer/bids');
     await screen.findAllByRole('listitem');
     expect(screen.getByRole('button', { name: 'All (3)' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: 'Won (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Approved (1)' }));
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByRole('heading', { name: 'Washing machines' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Not selected (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Rejected (1)' }));
     expect(screen.getByRole('heading', { name: 'Smart TVs, 43 inch' })).toBeInTheDocument();
   });
   it('shows a helpful empty state for a dealer with no bids', async () => {
@@ -299,3 +299,4 @@ describe('routing', () => {
     expect(await heading('Welcome back, Ramesh Kumar')).toBeInTheDocument();
   });
 });
+

@@ -358,7 +358,8 @@ describe('login to confirmed purchase, start to finish', () => {
   it('signs in, bids, checks a buyer code and confirms the sale', async () => {
     const user = userEvent.setup();
     renderAt('/dealer/login');
-    await user.click(await screen.findByRole('button', { name: 'Fill in Dealer B' }));
+    await user.type(screen.getByLabelText('Email'), 'dealer-b@demo.in');
+    await user.type(screen.getByLabelText('Password'), 'DemoPass123!');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await heading('Welcome back, Anitha Rao')).toBeInTheDocument();
 
@@ -378,7 +379,8 @@ describe('login to confirmed purchase, start to finish', () => {
 
     // sign out and back in: the bid is still there
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
-    await user.click(await screen.findByRole('button', { name: 'Fill in Dealer B' }));
+    await user.type(screen.getByLabelText('Email'), 'dealer-b@demo.in');
+    await user.type(screen.getByLabelText('Password'), 'DemoPass123!');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     await heading('Welcome back, Anitha Rao');
     await user.click(screen.getByRole('link', { name: 'My bids' }));
@@ -396,3 +398,5 @@ describe('login to confirmed purchase, start to finish', () => {
     expect(screen.getByTestId('purchase-reference').textContent).toMatch(/^PC-\d{8}-[A-Z0-9]{6}$/);
   });
 });
+
+

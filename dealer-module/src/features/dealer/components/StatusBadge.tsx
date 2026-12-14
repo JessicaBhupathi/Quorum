@@ -1,9 +1,10 @@
 import type { BidStatus, OfferStatus } from '../types';
 
 const LABELS: Record<BidStatus, string> = {
-  sealed: 'Sealed, under review',
-  won: 'Won',
-  lost: 'Not selected',
+  // Preserve the existing API values while presenting business-facing lifecycle labels.
+  sealed: 'Pending',
+  won: 'Approved',
+  lost: 'Rejected',
 };
 
 export function BidStatusBadge({ status }: { status: BidStatus }) {

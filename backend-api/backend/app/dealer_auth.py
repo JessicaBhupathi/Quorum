@@ -4,7 +4,7 @@ import os
 import re
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, Cookie
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -30,10 +30,24 @@ class RegisterInput(BaseModel):
     gstin: str = Field(min_length=15, max_length=15)
     password: str = Field(min_length=10, max_length=128)
 
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes.")
+        return value
+
 
 class LoginInput(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Invalid credentials.")
+        return value
 
 
 def error(status: int, code: str, message: str):

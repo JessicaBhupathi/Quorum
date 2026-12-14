@@ -42,7 +42,7 @@ BULKBUY_API_URL=http://localhost:8777 npm test      # PowerShell: $env:BULKBUY_A
 ## Screens (all under `/dealer`)
 
 `login`, `register` (only when the admin has enabled registration), `dashboard`, `pools`, `pools/:id` (bid form with review step and live price chart),
-`bids` (history with sealed / won / not-selected filters), `verify` (camera QR scan or manual code), `offers/:id` (approved offer and validity),
+`bids` (history with Pending / Approved / Rejected filters; existing API values remain sealed / won / lost), `verify` (camera QR scan or manual code), `offers/:id` (approved offer and validity),
 `offers/:id/purchase` (transaction details, final review), `offers/:id/confirmed` (success page with the confirmation reference).
 Responsive from phone to desktop; every page has loading, empty, error and success states.
 
@@ -87,3 +87,6 @@ src/features/dealer/
 ## Phase 3 shared-backend status
 
 See [`docs/PHASE3_INTEGRATION_AUDIT.md`](docs/PHASE3_INTEGRATION_AUDIT.md) for the repository-backed schema/API audit and the exact remaining Admin/Buyer backend dependencies. The current shared FastAPI snapshot supports dealer registration/login, pool reads, and four-tier bid submission/history, but it does not yet implement the shared Admin approval contract or Buyer offer/QR/purchase workflow. Do not present mock mode or the reference backend as production integration.
+
+
+For the latest scope, limitations, and verification record, see [`docs/PHASE3_IMPLEMENTATION_NOTES.md`](docs/PHASE3_IMPLEMENTATION_NOTES.md).

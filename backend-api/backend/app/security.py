@@ -1,4 +1,4 @@
-﻿import hashlib
+import hashlib
 import hmac
 import os
 import secrets
@@ -7,17 +7,22 @@ import bcrypt
 
 
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(
-        password.encode()[:72],
-        bcrypt.gensalt(rounds=12)
-    ).decode()
+    encoded = password.encode("utf-8")
+    # bcrypt only considers the first 72 bytes. Reject longer values rather than
+    # silently hashing a truncated password that could collide with another input.
+    if len(encoded) > 72:
+        raise ValueError("Password must be at most 72 UTF-8 bytes.")
+    return bcrypt.hashpw(encoded, bcrypt.gensalt(rounds=12)).decode()
 
 
 def verify_password(password: str, hashed: str | None) -> bool:
     if not hashed:
         return False
     try:
-        return bcrypt.checkpw(password.encode()[:72], hashed.encode())
+        encoded = password.encode("utf-8")
+        if len(encoded) > 72:
+            return False
+        return bcrypt.checkpw(encoded, hashed.encode())
     except (ValueError, TypeError):
         return False
 

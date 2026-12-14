@@ -11,9 +11,9 @@ import type { BidStatus } from '../types';
 type Filter = 'all' | BidStatus;
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'sealed', label: 'Sealed' },
-  { value: 'won', label: 'Won' },
-  { value: 'lost', label: 'Not selected' },
+  { value: 'sealed', label: 'Pending' },
+  { value: 'won', label: 'Approved' },
+  { value: 'lost', label: 'Rejected' },
 ];
 
 export function MyBidsPage() {
@@ -65,7 +65,7 @@ export function MyBidsPage() {
               <div className="d-bid__head">
                 <div>
                   <h2>{b.pool.title}</h2>
-                  <p className="d-muted">{b.pool.city}, sent {formatDate(b.submittedAt)}</p>
+                  <p className="d-muted">{b.pool.city || 'Location unavailable'} · Bid #{b.id} · Submitted {formatDate(b.submittedAt)}</p>
                 </div>
                 <BidStatusBadge status={b.status} />
               </div>
@@ -77,6 +77,8 @@ export function MyBidsPage() {
                   </div>
                 ))}
               </dl>
+              <p className="d-muted">Standard price: {inr(b.pool.standardPrice)} · {b.pool.memberCount} buyers joined / {b.pool.maxBuyers} target</p>
+              <p className="d-muted">This submitted bid is locked and cannot be edited or withdrawn.</p>
               <Link to={paths.pool(b.poolId)}>View bid details<span className="d-sr"> for {b.pool.title}</span></Link>
             </li>
           ))}

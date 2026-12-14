@@ -29,8 +29,9 @@ export function DashboardPage() {
   const stats = [
     { label: 'Open pools to bid on', value: pools.length },
     { label: 'Closing within 48 hours', value: closingSoon.length },
-    { label: 'Sealed bids waiting', value: bids.filter((b) => b.status === 'sealed').length },
-    { label: 'Pools won', value: bids.filter((b) => b.status === 'won').length },
+    { label: 'Pending bids', value: bids.filter((b) => b.status === 'sealed').length },
+    { label: 'Approved bids', value: bids.filter((b) => b.status === 'won').length },
+    { label: 'Rejected bids', value: bids.filter((b) => b.status === 'lost').length },
   ];
   const soonest = [...pools].sort((a, b) => a.closesAt.localeCompare(b.closesAt)).slice(0, 3);
 
