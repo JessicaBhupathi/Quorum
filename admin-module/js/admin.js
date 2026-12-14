@@ -1,70 +1,57 @@
-const API_BASE_URL = "http://localhost:5000/api";
+const API_BASE = "http://127.0.0.1:5000/api";
+const STORAGE_KEYS = {
+  AUTH: "quorum_current_user",
+  USER_OVERRIDES: "quorum_user_status_overrides",
+  EXTRA_POOLS: "quorum_admin_extra_pools",
+  BIDS: "quorum_admin_bids"
+};
 
-// Default seed data (used automatically if backend server is offline)
-const defaultUsers = [
-  { id: 1, name: "Aarav Sharma", email: "aarav@buyer.com", role: "buyer", business_name: "-", gst_number: "-", status: "verified" },
-  { id: 2, name: "Priya Nair", email: "priya@buyer.com", role: "buyer", business_name: "-", gst_number: "-", status: "verified" },
-  { id: 3, name: "Ramesh Kumar", email: "ramesh@metro.com", role: "dealer", business_name: "Metro Electronics", gst_number: "37AABCU9603R1ZM", status: "pending" },
-  { id: 4, name: "Sneha Traders", email: "sneha@wholesale.com", role: "dealer", business_name: "Sneha Wholesale", gst_number: "29AAACW3775F002", status: "verified" }
-];
-
-const defaultPools = [
-  { id: 101, product_name: "Ergonomic Office Chairs", category: "Furniture", target_qty: 50, joined_qty: 42, base_price: 4500, deadline: "2026-12-20", status: "open" },
-  { id: 102, product_name: "27-inch IPS Monitors", category: "Electronics", target_qty: 30, joined_qty: 30, base_price: 14000, deadline: "2026-12-15", status: "open" }
-];
-
+// Fallback sample bids until Member 2 adds GET /api/admin/bids
 const defaultBids = [
-  { id: 201, pool_id: 101, dealer_name: "Metro Electronics", offered_price: 3650, min_qty: 40, delivery_days: "5 Days", notes: "Free doorstep delivery + 2 yr warranty", status: "pending" },
-  { id: 202, pool_id: 101, dealer_name: "Sneha Wholesale", offered_price: 3800, min_qty: 35, delivery_days: "3 Days", notes: "Includes installation", status: "pending" },
-  { id: 203, pool_id: 102, dealer_name: "TechHub Distributors", offered_price: 11800, min_qty: 25, delivery_days: "4 Days", notes: "HDMI cable included", status: "pending" }
+  { id: 1, pool_id: 1, dealer_id: 2, dealer_name: "Metro Electronics", offered_price: 420, min_qty: 10, delivery_days: "3 Days", notes: "1-year brand warranty included", status: "pending" },
+  { id: 2, pool_id: 1, dealer_id: 3, dealer_name: "Apex Tech Distributors", offered_price: 400, min_qty: 15, delivery_days: "5 Days", notes: "Free bulk shipping", status: "pending" }
 ];
 
-// Initialize local fallback storage if empty
-if (!localStorage.getItem("quorum_users")) localStorage.setItem("quorum_users", JSON.stringify(defaultUsers));
-if (!localStorage.getItem("quorum_pools")) localStorage.setItem("quorum_pools", JSON.stringify(defaultPools));
-if (!localStorage.getItem("quorum_bids")) localStorage.setItem("quorum_bids", JSON.stringify(defaultBids));
+function getJSON(key, fallback) {
+  const saved = localStorage.getItem(key);
+  return saved ? JSON.parse(saved) : fallback;
+}
 
-// --- 1. AUTHENTICATION & ROLE-BASED ACCESS CONTROL (RBAC) ---
+function setJSON(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+// 1. Live FastAPI Login & Role Authentication (POST /api/auth/login)
 async function loginUser(email, password) {
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/login`, {
+    const res = await fetch(`${API_BASE}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password })
     });
-    if (!res.ok) throw new Error("Invalid credentials");
+
     const data = await res.json();
-    localStorage.setItem("quorum_token", data.token || "live-jwt-token");
-    localStorage.setItem("quorum_current_user", JSON.stringify(data.user));
-    return { success: true, user: data.user };
-  } catch (err) {
-    // Fallback demo authentication supporting Admin, Buyer, and Dealer roles
-    const demoAccounts = {
-      "admin@quorum.com": { id: 99, name: "Quorum Admin", email: "admin@quorum.com", role: "admin", pass: "admin123" },
-      "buyer@quorum.com": { id: 1, name: "Aarav Sharma", email: "buyer@quorum.com", role: "buyer", pass: "buyer123" },
-      "dealer@quorum.com": { id: 4, name: "Sneha Traders", email: "dealer@quorum.com", role: "dealer", pass: "dealer123" }
-    };
-    const account = demoAccounts[email.toLowerCase()];
-    if (account && account.pass === password) {
-      const userObj = { id: account.id, name: account.name, email: account.email, role: account.role };
-      localStorage.setItem("quorum_token", "demo-token-" + account.role);
-      localStorage.setItem("quorum_current_user", JSON.stringify(userObj));
-      return { success: true, user: userObj };
+    if (!res.ok) {
+      return { success: false, message: data.detail || "Invalid email or password." };
     }
-    return { success: false, message: "Invalid email or password." };
+
+    const user = data.user || data;
+    setJSON(STORAGE_KEYS.AUTH, user);
+    return { success: true, user };
+  } catch (err) {
+    return { success: false, message: "Cannot reach FastAPI server at http://127.0.0.1:5000. Make sure uvicorn is running." };
   }
 }
 
+// 2. Role-Based Access Guard
 function checkRoleAccess(requiredRole) {
-  const userRaw = localStorage.getItem("quorum_current_user");
-  if (!userRaw) {
-    alert("Access Denied: Please log in first.");
+  const user = getJSON(STORAGE_KEYS.AUTH, null);
+  if (!user) {
     window.location.href = "admin-login.html";
     return null;
   }
-  const user = JSON.parse(userRaw);
   if (user.role !== requiredRole) {
-    alert(`Access Denied: '${user.role.toUpperCase()}' accounts cannot access the ${requiredRole.toUpperCase()} module.`);
+    alert(`Access Denied: Your role (${user.role.toUpperCase()}) cannot access the ${requiredRole.toUpperCase()} module.`);
     window.location.href = "admin-login.html";
     return null;
   }
@@ -72,94 +59,160 @@ function checkRoleAccess(requiredRole) {
 }
 
 function logoutUser() {
-  localStorage.removeItem("quorum_token");
-  localStorage.removeItem("quorum_current_user");
+  localStorage.removeItem(STORAGE_KEYS.AUTH);
   window.location.href = "admin-login.html";
 }
 
-// --- 2. API HELPERS WITH AUTOMATIC LOCAL FALLBACK ---
+// 3. Fetch Buyers & Dealers from FastAPI (GET /api/admin/users)
 async function fetchUsers() {
+  const overrides = getJSON(STORAGE_KEYS.USER_OVERRIDES, {});
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/users`);
-    if (!res.ok) throw new Error();
-    return await res.json();
-  } catch {
-    return JSON.parse(localStorage.getItem("quorum_users"));
+    const res = await fetch(`${API_BASE}/admin/users`);
+    if (res.ok) {
+      const users = await res.json();
+      return users.map(u => {
+        const id = u.id ?? u.user_id;
+        const defaultStatus = u.status || (u.role === "dealer" ? "pending" : "verified");
+        return {
+          id,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          business_name: u.business_name || "-",
+          gst_number: u.gst_number || "-",
+          status: overrides[id] || defaultStatus
+        };
+      });
+    }
+  } catch (err) {
+    console.warn("GET /api/admin/users failed:", err);
   }
+  return [];
 }
 
-async function updateDealerStatusAPI(dealerId, status) {
+// 4. Verify or Reject Dealer (calls backend if available, persists locally)
+async function updateDealerStatusAPI(dealerId, newStatus) {
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/dealers/${dealerId}`, {
+    await fetch(`${API_BASE}/admin/dealers/${dealerId}/verify`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status })
+      body: JSON.stringify({ status: newStatus })
     });
-    if (!res.ok) throw new Error();
-  } catch {
-    const users = JSON.parse(localStorage.getItem("quorum_users"));
-    const target = users.find(u => u.id === dealerId);
-    if (target) target.status = status;
-    localStorage.setItem("quorum_users", JSON.stringify(users));
-  }
+  } catch (_) {}
+
+  const overrides = getJSON(STORAGE_KEYS.USER_OVERRIDES, {});
+  overrides[dealerId] = newStatus;
+  setJSON(STORAGE_KEYS.USER_OVERRIDES, overrides);
 }
 
+// 5. Fetch Active Pools from FastAPI (GET /api/buyer/pools)
 async function fetchPools() {
+  const extraPools = getJSON(STORAGE_KEYS.EXTRA_POOLS, []);
+  let apiPools = [];
+
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/pools`);
-    if (!res.ok) throw new Error();
-    return await res.json();
-  } catch {
-    return JSON.parse(localStorage.getItem("quorum_pools"));
+    const res = await fetch(`${API_BASE}/buyer/pools`);
+    if (res.ok) {
+      const rawPools = await res.json();
+      apiPools = rawPools.map(p => {
+        const id = p.pool_id ?? p.id;
+        const localOverride = extraPools.find(ep => ep.id === id);
+        return {
+          id,
+          product_name: p.product_name || `Product #${p.product_id}`,
+          category: p.category || "General",
+          target_qty: p.target_buyers ?? p.target_qty ?? 10,
+          joined_qty: p.current_buyers ?? p.joined_qty ?? 1,
+          base_price: p.base_price ?? 0,
+          deadline: p.deadline ? String(p.deadline).split("T")[0] : "2027-01-01",
+          status: localOverride ? localOverride.status : (p.status || "open")
+        };
+      });
+    }
+  } catch (err) {
+    console.warn("GET /api/buyer/pools failed:", err);
   }
+
+  // Include admin-created pools that aren't in GET /api/buyer/pools yet
+  const apiIds = new Set(apiPools.map(p => p.id));
+  const customOnly = extraPools.filter(ep => !apiIds.has(ep.id));
+  return [...apiPools, ...customOnly];
 }
 
-async function createPoolAPI(newPool) {
+// 6. Create Pool (posts to FastAPI /api/buyer/pools if product_id is given, and saves for Admin view)
+async function createPoolAPI(poolData) {
+  const currentUser = getJSON(STORAGE_KEYS.AUTH, { id: 1 });
+  let createdId = Date.now() % 10000;
+
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/pools`, {
+    const res = await fetch(`${API_BASE}/buyer/pools`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newPool)
+      body: JSON.stringify({
+        product_id: 1,
+        created_by: currentUser.id || 1,
+        target_qty: poolData.target_qty,
+        deadline: `${poolData.deadline}T00:00:00`
+      })
     });
-    if (!res.ok) throw new Error();
-    return await res.json();
-  } catch {
-    const pools = JSON.parse(localStorage.getItem("quorum_pools"));
-    const created = { id: Date.now() % 10000, joined_qty: 0, status: "open", ...newPool };
-    pools.push(created);
-    localStorage.setItem("quorum_pools", JSON.stringify(pools));
-    return created;
-  }
+    if (res.ok) {
+      const data = await res.json();
+      if (data.pool_id || data.id) createdId = data.pool_id || data.id;
+    }
+  } catch (_) {}
+
+  const extraPools = getJSON(STORAGE_KEYS.EXTRA_POOLS, []);
+  const newPool = {
+    id: createdId,
+    product_name: poolData.product_name,
+    category: poolData.category,
+    target_qty: poolData.target_qty,
+    joined_qty: 1,
+    base_price: poolData.base_price,
+    deadline: poolData.deadline,
+    status: "open"
+  };
+  extraPools.push(newPool);
+  setJSON(STORAGE_KEYS.EXTRA_POOLS, extraPools);
+  return newPool;
 }
 
+// 7. Fetch Dealer Bids
 async function fetchBids() {
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/bids`);
-    if (!res.ok) throw new Error();
-    return await res.json();
-  } catch {
-    return JSON.parse(localStorage.getItem("quorum_bids"));
-  }
+    const res = await fetch(`${API_BASE}/admin/bids`);
+    if (res.ok) return await res.json();
+  } catch (_) {}
+
+  const saved = getJSON(STORAGE_KEYS.BIDS, null);
+  if (saved) return saved;
+  setJSON(STORAGE_KEYS.BIDS, defaultBids);
+  return defaultBids;
 }
 
-async function approveBidAPI(bidId, poolId, note) {
+// 8. Approve Winning Offer & Publish Pool
+async function approveBidAPI(bidId, poolId, adminNote) {
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/bids/${bidId}/approve`, {
+    await fetch(`${API_BASE}/admin/bids/${bidId}/approve`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ note })
+      body: JSON.stringify({ note: adminNote })
     });
-    if (!res.ok) throw new Error();
-  } catch {
-    const bids = JSON.parse(localStorage.getItem("quorum_bids"));
-    bids.forEach(b => {
-      if (b.pool_id === poolId) b.status = (b.id === bidId) ? "approved" : "rejected";
-    });
-    localStorage.setItem("quorum_bids", JSON.stringify(bids));
+  } catch (_) {}
 
-    const pools = JSON.parse(localStorage.getItem("quorum_pools"));
-    const pool = pools.find(p => p.id === poolId);
-    if (pool) pool.status = "published";
-    localStorage.setItem("quorum_pools", JSON.stringify(pools));
+  const bids = getJSON(STORAGE_KEYS.BIDS, defaultBids).map(b => {
+    if (b.id === bidId) return { ...b, status: "approved", admin_note: adminNote };
+    if (b.pool_id === poolId && b.status === "pending") return { ...b, status: "rejected" };
+    return b;
+  });
+  setJSON(STORAGE_KEYS.BIDS, bids);
+
+  const extraPools = getJSON(STORAGE_KEYS.EXTRA_POOLS, []);
+  const idx = extraPools.findIndex(p => p.id === poolId);
+  if (idx >= 0) {
+    extraPools[idx].status = "published";
+  } else {
+    extraPools.push({ id: poolId, status: "published" });
   }
+  setJSON(STORAGE_KEYS.EXTRA_POOLS, extraPools);
 }

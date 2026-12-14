@@ -1,8 +1,8 @@
-
 from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
-from backend.app.database import Base, engine, get_db
+from backend.app.database import Base, engine, get_db, SessionLocal
 from backend.app import models, schemas
 from backend.app.services.auth_service import hash_password, verify_password
 from backend.app.services.price_service import calculate_final_price
@@ -16,6 +16,34 @@ app = FastAPI(
     description="Backend server for the Quorum group buying platform",
     version="1.0.0"
 )
+
+# Enable CORS so frontend modules (Live Server) can call FastAPI
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("startup")
+def seed_default_admin():
+    db = SessionLocal()
+    try:
+        admin = db.query(models.User).filter(models.User.email == "admin@quorum.com").first()
+        if not admin:
+            default_admin = models.User(
+                name="Quorum Admin",
+                email="admin@quorum.com",
+                password_hash=hash_password("Admin12345"),
+                role="admin",
+                status="verified"
+            )
+            db.add(default_admin)
+            db.commit()
+    finally:
+        db.close()
 
 
 @app.get("/")
@@ -143,7 +171,6 @@ def get_products(db: Session = Depends(get_db)):
     ]
 
 
-
 @app.get("/api/buyer/pools")
 def get_pools(db: Session = Depends(get_db)):
     pools = db.query(models.Pool).all()
@@ -169,7 +196,6 @@ def get_pools(db: Session = Depends(get_db)):
     return result
 
 
-
 # ---------------- CREATE BUYING POOL ----------------
 
 @app.post("/api/buyer/pools", status_code=201)
@@ -177,7 +203,6 @@ def create_pool(
     pool_data: schemas.PoolCreate,
     db: Session = Depends(get_db)
 ):
-    # Check whether the product exists
     product = db.query(models.Product).filter(
         models.Product.product_id == pool_data.product_id
     ).first()
@@ -188,7 +213,6 @@ def create_pool(
             detail="Product not found"
         )
 
-    # Check whether the buyer exists
     buyer = db.query(models.User).filter(
         models.User.user_id == pool_data.created_by
     ).first()
@@ -205,7 +229,6 @@ def create_pool(
             detail="Buyer account is not verified"
         )
 
-    # Create the buying pool
     new_pool = models.Pool(
         product_id=product.product_id,
         product_name=product.product_name,
@@ -229,7 +252,6 @@ def create_pool(
             detail="Could not create buying pool"
         )
 
-    # Automatically add the creator as the first member
     creator_membership = models.PoolMember(
         pool_id=new_pool.pool_id,
         user_id=buyer.user_id
@@ -266,7 +288,6 @@ def join_pool(
     join_data: schemas.PoolJoin,
     db: Session = Depends(get_db)
 ):
-    # Check whether the pool exists
     pool = db.query(models.Pool).filter(
         models.Pool.pool_id == pool_id
     ).first()
@@ -277,21 +298,18 @@ def join_pool(
             detail="Pool not found"
         )
 
-    # Check pool status
     if pool.status != "open":
         raise HTTPException(
             status_code=400,
             detail="This pool is not open"
         )
 
-    # Check whether target quantity is already reached
     if pool.joined_qty >= pool.target_qty:
         raise HTTPException(
             status_code=400,
             detail="Pool is already full"
         )
 
-    # Check whether buyer exists
     buyer = db.query(models.User).filter(
         models.User.user_id == join_data.user_id
     ).first()
@@ -308,7 +326,6 @@ def join_pool(
             detail="Buyer account is not verified"
         )
 
-    # Prevent duplicate joining
     existing_member = db.query(models.PoolMember).filter(
         models.PoolMember.pool_id == pool_id,
         models.PoolMember.user_id == join_data.user_id
@@ -320,7 +337,6 @@ def join_pool(
             detail="Buyer has already joined this pool"
         )
 
-    # Add buyer and update count in one transaction
     try:
         member = models.PoolMember(
             pool_id=pool_id,
@@ -355,7 +371,6 @@ def submit_bid(
     bid_data: schemas.BidCreate,
     db: Session = Depends(get_db)
 ):
-    # Check whether the pool exists
     pool = db.query(models.Pool).filter(
         models.Pool.pool_id == bid_data.pool_id
     ).first()
@@ -372,7 +387,6 @@ def submit_bid(
             detail="Bids can only be submitted for open pools"
         )
 
-    # Check whether the dealer exists
     dealer = db.query(models.User).filter(
         models.User.user_id == bid_data.dealer_id
     ).first()
@@ -389,7 +403,6 @@ def submit_bid(
             detail="Dealer account is not verified"
         )
 
-    # Check minimum quantity
     if bid_data.min_qty > pool.target_qty:
         raise HTTPException(
             status_code=400,
