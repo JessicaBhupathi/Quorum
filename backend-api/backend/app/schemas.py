@@ -50,7 +50,6 @@ class ProductResponse(BaseModel):
 
 class PoolCreate(BaseModel):
     product_id: int
-    created_by: int
     target_qty: int = Field(..., gt=0)
     deadline: datetime
 
@@ -70,14 +69,13 @@ class PoolResponse(BaseModel):
 
 
 class PoolJoin(BaseModel):
-    user_id: int
+    pass
 
 
 # ---------------- BID SCHEMAS ----------------
 
 class BidCreate(BaseModel):
     pool_id: int
-    dealer_id: int
     offered_price: float = Field(..., gt=0)
     min_qty: int = Field(..., gt=0)
     delivery_days: int = Field(..., gt=0)
