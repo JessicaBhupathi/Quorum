@@ -1,6 +1,7 @@
 const API_BASE = "http://127.0.0.1:5000/api";
 const STORAGE_KEYS = {
   AUTH: "quorum_current_user",
+  TOKEN: "quorum_access_token",
   USER_OVERRIDES: "quorum_user_status_overrides",
   EXTRA_POOLS: "quorum_admin_extra_pools",
   BIDS: "quorum_admin_bids"
@@ -21,6 +22,14 @@ function setJSON(key, value) {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
+function authHeaders(includeJson = false) {
+  const headers = {};
+  if (includeJson) headers["Content-Type"] = "application/json";
+  const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return headers;
+}
+
 // 1. Live FastAPI Login & Role Authentication (POST /api/auth/login)
 async function loginUser(email, password) {
   try {
@@ -37,6 +46,9 @@ async function loginUser(email, password) {
 
     const user = data.user || data;
     setJSON(STORAGE_KEYS.AUTH, user);
+    if (data.access_token) {
+      localStorage.setItem(STORAGE_KEYS.TOKEN, data.access_token);
+    }
     return { success: true, user };
   } catch (err) {
     return { success: false, message: "Cannot reach FastAPI server at http://127.0.0.1:5000. Make sure uvicorn is running." };
@@ -60,14 +72,17 @@ function checkRoleAccess(requiredRole) {
 
 function logoutUser() {
   localStorage.removeItem(STORAGE_KEYS.AUTH);
+  localStorage.removeItem(STORAGE_KEYS.TOKEN);
   window.location.href = "admin-login.html";
 }
 
-// 3. Fetch Buyers & Dealers from FastAPI (GET /api/admin/users)
+// 3. Fetch Buyers & Dealers from FastAPI (GET /api/admin/users with JWT Bearer token)
 async function fetchUsers() {
   const overrides = getJSON(STORAGE_KEYS.USER_OVERRIDES, {});
   try {
-    const res = await fetch(`${API_BASE}/admin/users`);
+    const res = await fetch(`${API_BASE}/admin/users`, {
+      headers: authHeaders()
+    });
     if (res.ok) {
       const users = await res.json();
       return users.map(u => {
@@ -95,7 +110,7 @@ async function updateDealerStatusAPI(dealerId, newStatus) {
   try {
     await fetch(`${API_BASE}/admin/dealers/${dealerId}/verify`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(true),
       body: JSON.stringify({ status: newStatus })
     });
   } catch (_) {}
@@ -111,7 +126,9 @@ async function fetchPools() {
   let apiPools = [];
 
   try {
-    const res = await fetch(`${API_BASE}/buyer/pools`);
+    const res = await fetch(`${API_BASE}/buyer/pools`, {
+      headers: authHeaders()
+    });
     if (res.ok) {
       const rawPools = await res.json();
       apiPools = rawPools.map(p => {
@@ -139,7 +156,7 @@ async function fetchPools() {
   return [...apiPools, ...customOnly];
 }
 
-// 6. Create Pool (posts to FastAPI /api/buyer/pools if product_id is given, and saves for Admin view)
+// 6. Create Pool (posts to FastAPI /api/buyer/pools if supported, and saves for Admin view)
 async function createPoolAPI(poolData) {
   const currentUser = getJSON(STORAGE_KEYS.AUTH, { id: 1 });
   let createdId = Date.now() % 10000;
@@ -147,7 +164,7 @@ async function createPoolAPI(poolData) {
   try {
     const res = await fetch(`${API_BASE}/buyer/pools`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(true),
       body: JSON.stringify({
         product_id: 1,
         created_by: currentUser.id || 1,
@@ -180,7 +197,9 @@ async function createPoolAPI(poolData) {
 // 7. Fetch Dealer Bids
 async function fetchBids() {
   try {
-    const res = await fetch(`${API_BASE}/admin/bids`);
+    const res = await fetch(`${API_BASE}/admin/bids`, {
+      headers: authHeaders()
+    });
     if (res.ok) return await res.json();
   } catch (_) {}
 
@@ -195,7 +214,7 @@ async function approveBidAPI(bidId, poolId, adminNote) {
   try {
     await fetch(`${API_BASE}/admin/bids/${bidId}/approve`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(true),
       body: JSON.stringify({ note: adminNote })
     });
   } catch (_) {}
