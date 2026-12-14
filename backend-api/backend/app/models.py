@@ -32,12 +32,18 @@ class Pool(Base):
     __tablename__ = "pools"
 
     pool_id = Column(Integer, primary_key=True, index=True)
-    product_id = Column(Integer, ForeignKey("products.product_id"), nullable=False)
+    product_id = Column(Integer, ForeignKey(
+        "products.product_id"), nullable=False)
     created_by = Column(Integer, ForeignKey("users.user_id"), nullable=False)
     target_buyers = Column(Integer, nullable=False)
     current_buyers = Column(Integer, default=0)
     status = Column(String(30), default="open")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    city = Column(String(100), nullable=True)
+    deposit = Column(Integer, nullable=False, default=0, server_default="0")
+    min_buyers = Column(Integer, nullable=False, default=5, server_default="5")
+    closes_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class PoolMember(Base):
