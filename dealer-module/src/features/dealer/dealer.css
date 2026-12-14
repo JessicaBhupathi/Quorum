@@ -168,3 +168,47 @@
 @media (prefers-reduced-motion: reduce) {
   .d-ladder__bar { transition: none; }
 }
+
+/* ---- Day 2: status chips, offers, scanner, purchase ---- */
+.d-chip--status { background: #e3f3ea; border-color: #b6dcc6; }
+.d-pool__top { flex-wrap: wrap; }
+.d-actions-row { margin: 1rem 0; }
+.d-section-head--top { margin-top: 0.25rem; }
+.d-badge--offer-active { background: var(--ok); color: #fff; }
+.d-badge--offer-expired { background: #fbe9e7; color: #7a1710; border: 1px solid var(--bad); }
+.d-badge--offer-used { background: #e8e2d0; color: #3b3b36; }
+.d-big { font-size: 1.5rem; }
+.d-field textarea {
+  width: 100%; padding: 0.6rem 0.75rem; font: inherit; color: var(--ink); background: #fff;
+  border: 1px solid #b9b29c; border-radius: 10px; resize: vertical;
+}
+.d-field textarea[aria-invalid='true'] { border-color: var(--bad); border-width: 2px; }
+.d-verify { max-width: 640px; }
+.d-scanner { display: grid; gap: 0.75rem; }
+.d-scanner__view {
+  position: relative; aspect-ratio: 4 / 3; max-height: 420px; background: var(--ink-2); border-radius: var(--radius);
+  overflow: hidden; display: grid; place-items: center; color: var(--cream);
+}
+.d-scanner__view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.d-scanner__view.is-live video { opacity: 1; }
+.d-scanner__idle { margin: 0; z-index: 1; }
+.d-scanner__frame {
+  position: absolute; width: 62%; aspect-ratio: 1; border: 3px solid var(--amber); border-radius: 16px;
+  box-shadow: 0 0 0 9999px rgba(10, 42, 33, 0.45);
+}
+.d-review { display: grid; gap: 0; margin: 0.5rem 0 1rem; }
+.d-review div { display: grid; grid-template-columns: minmax(150px, 1fr) 2fr; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+.d-review dt { color: var(--muted); font-size: 0.9rem; }
+.d-review dd { margin: 0; font-weight: 600; word-break: break-word; }
+.d-success { background: #e3f3ea; border-color: var(--ok); text-align: center; padding: 1.5rem 1rem; margin-bottom: 1rem; }
+.d-success h1 { margin-top: 0; }
+.d-success p { margin-left: auto; margin-right: auto; }
+.d-ref-label { color: var(--muted); font-size: 0.85rem; margin-bottom: 0; }
+.d-ref { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: clamp(1.3rem, 5vw, 2rem); font-weight: 800; letter-spacing: 0.04em; margin: 0.25rem auto 0; }
+@media (max-width: 760px) {
+  .d-review div { grid-template-columns: 1fr; gap: 0.15rem; }
+  .d-header__inner { gap: 0.5rem 1rem; }
+  .d-nav { order: 3; width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .d-user { margin-left: auto; }
+  .d-actions .d-btn { flex: 1 1 100%; }
+}

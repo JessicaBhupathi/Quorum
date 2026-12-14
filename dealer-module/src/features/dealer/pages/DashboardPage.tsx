@@ -45,6 +45,10 @@ export function DashboardPage() {
         </p>
       )}
 
+      <p className="d-actions-row">
+        <Link className="d-btn" to={paths.verify}>Verify a buyer's code</Link>
+      </p>
+
       <ul className="d-stats" aria-label="Your numbers">
         {stats.map((s) => (
           <li key={s.label} className="d-card d-stat">

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { inr } from '../lib/format';
+import { inr, POOL_STATUS_LABELS } from '../lib/format';
 import { paths } from '../routes';
 import type { Bid, Pool } from '../types';
 import { Countdown } from './Countdown';
@@ -12,6 +12,7 @@ export function PoolCard({ pool, bid }: { pool: Pool; bid?: Bid }) {
     <article className="d-card d-pool" aria-labelledby={`pool-${pool.id}`}>
       <div className="d-pool__top">
         <span className="d-chip">{pool.category}</span>
+        <span className="d-chip d-chip--status">{POOL_STATUS_LABELS[pool.status]}</span>
         <Countdown closesAt={pool.closesAt} />
       </div>
       <h3 id={`pool-${pool.id}`}>{pool.title}</h3>

@@ -1,17 +1,53 @@
-import type { Bid, BidTier, Dealer, Pool } from '../types';
-import { credentialHash } from './hash';
+import type { Bid, BidTier, Dealer, Pool, PurchaseSummary } from '../types';
+import { credentialHash, sha256Hex } from './hash';
 
 export const DEMO_PASSWORD = 'DemoPass123!';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+/** Mock-only: deal codes are stored hashed here too, never as plain text. */
+export const hashMockCode = (code: string): Promise<string> => sha256Hex(`bulkbuy-mock-pepper:${code.trim().toUpperCase()}`);
 
 export interface DealerRecord extends Dealer {
   passwordHash: string;
 }
+export interface OfferRecord {
+  id: string;
+  reference: string;
+  poolId: string;
+  dealerId: string;
+  /** Private to the "server": only the masked form ever leaves the API. */
+  buyerFullName: string;
+  product: string;
+  approvedPrice: number;
+  deposit: number;
+  validUntil: string;
+  createdAt: string;
+  status: 'active' | 'used';
+}
+export interface CodeRecord {
+  offerId: string;
+  codeHash: string;
+  usedAt: string | null;
+}
+export interface PurchaseRecord extends PurchaseSummary {
+  offerId: string;
+  dealerId: string;
+}
+export interface AttemptRecord {
+  dealerId: string;
+  at: number;
+  success: boolean;
+}
 export interface Db {
   version: number;
+  settings: { registrationEnabled: boolean };
   dealers: DealerRecord[];
   pools: Pool[];
   bids: Bid[];
+  offers: OfferRecord[];
+  codes: CodeRecord[];
+  purchases: PurchaseRecord[];
+  attempts: AttemptRecord[];
 }
 
 const DAY = 86_400_000;
@@ -75,6 +111,7 @@ export async function buildSeed(now: number): Promise<Db> {
     pool('p-scooter-pune', 'Electric scooters', 'Two-wheeler', null, 'Pune', 120000, 1000, 19, 30 * HOUR, 'bidding'),
     pool('p-wm-chn', 'Washing machines', 'Appliance', null, 'Chennai', 32000, 500, 20, -3 * DAY, 'closed'),
     pool('p-tv-blr', 'Smart TVs, 43 inch', 'Appliance', null, 'Bengaluru', 30000, 500, 20, -6 * DAY, 'closed'),
+    pool('p-ac-old', 'Air coolers', 'Appliance', null, 'Hyderabad', 18000, 500, 20, -10 * DAY, 'closed'),
   ];
 
   const bid = (
@@ -93,6 +130,36 @@ export async function buildSeed(now: number): Promise<Db> {
     bid('b-4', 'p-ac-blr', 'dealer-a', tiers(59000, 57000, 54500, 52600), 'sealed', 20 * HOUR),
   ];
 
-  return { version: SCHEMA_VERSION, dealers, pools, bids };
+  // Approved offers, each with a one-time deal code (same demo codes as the reference backend).
+  const offerRows: [string, string, string, string, string, number, number, string, string][] = [
+    ['o-act-1', 'OF-1001', 'p-wm-chn', 'dealer-b', 'Priya Sharma', 26800, 6 * DAY, 'active', 'BB-7K2Q-41'],
+    ['o-act-2', 'OF-1002', 'p-wm-chn', 'dealer-b', 'Rahul Verma', 26800, 6 * DAY, 'active', 'BB-9M4R-52'],
+    ['o-act-3', 'OF-1003', 'p-wm-chn', 'dealer-b', 'Sneha Reddy', 26800, 6 * DAY, 'active', 'BB-3C8W-63'],
+    ['o-exp', 'OF-1004', 'p-wm-chn', 'dealer-b', 'Arjun Nair', 26800, -1 * DAY, 'active', 'BB-EXPD-10'],
+    ['o-used', 'OF-1005', 'p-wm-chn', 'dealer-b', 'Meera Iyer', 26800, 3 * DAY, 'used', 'BB-USED-77'],
+    ['o-other', 'OF-2001', 'p-ac-old', 'dealer-a', 'Priya Sharma', 14500, 6 * DAY, 'active', 'BB-OTHR-31'],
+  ];
+  const offers: OfferRecord[] = [];
+  const codes: CodeRecord[] = [];
+  for (const [id, reference, poolId, dealerId, buyerFullName, approvedPrice, validIn, status, code] of offerRows) {
+    offers.push({
+      id, reference, poolId, dealerId, buyerFullName, approvedPrice, deposit: 500,
+      product: pools.find((p) => p.id === poolId)!.title,
+      validUntil: iso(validIn), createdAt: iso(-2 * DAY), status: status as OfferRecord['status'],
+    });
+    codes.push({ offerId: id, codeHash: await hashMockCode(code), usedAt: status === 'used' ? iso(-DAY) : null });
+  }
+  const purchases: PurchaseRecord[] = [
+    {
+      offerId: 'o-used', dealerId: 'dealer-b', reference: 'PC-SEED-0001', confirmedAt: iso(-DAY),
+      transactionRef: 'TXN-SEED-0001', invoiceNumber: 'INV-0001', amount: 26800,
+      purchaseDate: iso(-DAY).slice(0, 10), productDetail: 'Front-load washing machine 7 kg',
+    },
+  ];
+
+  return {
+    version: SCHEMA_VERSION, settings: { registrationEnabled: true }, dealers, pools, bids,
+    offers, codes, purchases, attempts: [],
+  };
 }
 

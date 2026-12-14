@@ -1,7 +1,9 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { api } from '../api';
 import { Field } from '../components/Field';
+import { useAsync } from '../lib/useAsync';
 import { validateRegister, type RegisterErrors, type RegisterValues } from '../lib/validation';
 import { paths } from '../routes';
 import { CITIES } from '../types';
@@ -17,6 +19,7 @@ export function RegisterPage() {
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const settings = useAsync(() => api.getRegistrationSettings(), []);
 
   if (ready && dealer) return <Navigate to={paths.dashboard} replace />;
 
@@ -42,6 +45,19 @@ export function RegisterPage() {
 
   return (
     <AuthShell title="Register your business" intro="An admin verifies every dealer before they can place bids.">
+      {settings.loading && <p className="d-loading" role="status">Checking whether registration is open...</p>}
+      {settings.error && (
+        <p className="d-alert" role="alert">
+          {settings.error} <button className="d-link" type="button" onClick={settings.reload}>Try again</button>
+        </p>
+      )}
+      {settings.data && !settings.data.registrationEnabled && (
+        <p className="d-notice" role="status">
+          Dealer registration is closed right now. A BulkBuy admin can open it or create your account. Already registered?{' '}
+          <Link to={paths.login}>Sign in</Link>
+        </p>
+      )}
+      {settings.data?.registrationEnabled && (
       <form className="d-form" onSubmit={onSubmit} noValidate>
         {formError && <p className="d-alert" role="alert">{formError}</p>}
         <Field id="reg-business" label="Business or showroom name" value={values.businessName} onChange={set('businessName')} error={errors.businessName} autoComplete="organization" />
@@ -65,6 +81,7 @@ export function RegisterPage() {
         </div>
         <button className="d-btn d-btn--block" type="submit" disabled={busy}>{busy ? 'Creating account...' : 'Create dealer account'}</button>
       </form>
+      )}
       <p className="d-switch">Already registered? <Link to={paths.login}>Sign in</Link></p>
     </AuthShell>
   );

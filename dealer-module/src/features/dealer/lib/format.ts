@@ -34,3 +34,16 @@ export function formatDate(iso: string): string {
     new Date(iso),
   );
 }
+
+export function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(
+    new Date(iso),
+  );
+}
+
+export const POOL_STATUS_LABELS = {
+  open: 'Open for buyers',
+  bidding: 'Bidding open',
+  offer_published: 'Offer published',
+  closed: 'Closed',
+} as const;

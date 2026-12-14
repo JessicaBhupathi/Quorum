@@ -6,9 +6,13 @@ import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyBidsPage } from './pages/MyBidsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { OfferPage } from './pages/OfferPage';
 import { PoolBidPage } from './pages/PoolBidPage';
 import { PoolsPage } from './pages/PoolsPage';
+import { PurchasePage } from './pages/PurchasePage';
+import { PurchaseSuccessPage } from './pages/PurchaseSuccessPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { VerifyPage } from './pages/VerifyPage';
 import { paths } from './routes';
 import './dealer.css';
 
@@ -27,6 +31,10 @@ export function DealerRoutes() {
               <Route path="pools" element={<PoolsPage />} />
               <Route path="pools/:poolId" element={<PoolBidPage />} />
               <Route path="bids" element={<MyBidsPage />} />
+              <Route path="verify" element={<VerifyPage />} />
+              <Route path="offers/:offerId" element={<OfferPage />} />
+              <Route path="offers/:offerId/purchase" element={<PurchasePage />} />
+              <Route path="offers/:offerId/confirmed" element={<PurchaseSuccessPage />} />
             </Route>
           </Route>
           <Route path="*" element={<NotFoundPage />} />

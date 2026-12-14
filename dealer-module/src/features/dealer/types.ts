@@ -94,23 +94,95 @@ export interface PoolFilter {
 export type ApiErrorCode =
   | 'invalid_credentials'
   | 'email_taken'
+  | 'registration_disabled'
   | 'not_found'
   | 'not_verified'
   | 'pool_closed'
   | 'already_bid'
+  | 'bid_immutable'
   | 'invalid_bid'
-  | 'invalid_input';
+  | 'invalid_input'
+  | 'invalid_code'
+  | 'too_many_attempts'
+  | 'offer_expired'
+  | 'already_confirmed'
+  | 'duplicate_transaction'
+  | 'amount_mismatch'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'conflict'
+  | 'server_error'
+  | 'network';
 
 export class ApiError extends Error {
   readonly code: ApiErrorCode;
-  constructor(code: ApiErrorCode, message: string) {
+  /** Per-field messages from the server (field name -> message), when it sent any. */
+  readonly fields?: Record<string, string>;
+  constructor(code: ApiErrorCode, message: string, fields?: Record<string, string>) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
+    this.fields = fields;
   }
 }
 
-/** Everything the dealer screens need from a backend. mockApi implements it today. */
+// ---- Day 2: registration switch, offers, QR verification and purchase confirmation ----------------
+
+export interface RegistrationSettings {
+  /** Admin switch. When false the registration form must not be offered. */
+  registrationEnabled: boolean;
+}
+
+export type OfferStatus = 'active' | 'expired' | 'used';
+
+export interface PurchaseSummary {
+  reference: string;
+  confirmedAt: string;
+  transactionRef: string;
+  invoiceNumber: string;
+  amount: number;
+  /** YYYY-MM-DD */
+  purchaseDate: string;
+  productDetail: string;
+}
+
+/** A buyer's approved offer as shown to the dealer. Contains no buyer phone, full name or secrets. */
+export interface ApprovedOffer {
+  offerId: string;
+  reference: string;
+  product: string;
+  poolId: string;
+  poolRef: string;
+  approvedPrice: number;
+  deposit: number;
+  /** approvedPrice minus deposit, collected at the showroom. */
+  balanceDue: number;
+  validUntil: string;
+  status: OfferStatus;
+  /** First name and last initial only, e.g. "Priya S." */
+  buyerName: string;
+  purchase: PurchaseSummary | null;
+}
+
+export interface PurchaseInput {
+  transactionRef: string;
+  invoiceNumber: string;
+  /** Whole rupees. Must equal the approved price. */
+  amount: number;
+  /** YYYY-MM-DD, the dealer's local date. */
+  purchaseDate: string;
+  productDetail: string;
+  notes?: string;
+}
+
+/**
+ * Everything the dealer screens need from a backend. Two implementations exist and must stay
+ * interchangeable (the same contract tests run against both): `mockApi` (browser sample data)
+ * and `createHttpApi` (the real REST backend, see docs/API_CONTRACT.md).
+ *
+ * The `dealerId` arguments on older methods are kept for compatibility. A real backend ignores
+ * them and uses the signed-in session instead, so one dealer can never ask for another's data.
+ */
 export interface DealerApi {
   register(input: RegisterInput): Promise<Dealer>;
   login(email: string, password: string): Promise<Dealer>;
@@ -119,4 +191,13 @@ export interface DealerApi {
   getPool(id: string): Promise<Pool>;
   listMyBids(dealerId: string): Promise<BidWithPool[]>;
   submitBid(dealerId: string, poolId: string, input: SubmitBidInput): Promise<Bid>;
+
+  getRegistrationSettings(): Promise<RegistrationSettings>;
+  /** The signed-in dealer restored from the server session, or null. Never throws for "not signed in". */
+  getSession(): Promise<Dealer | null>;
+  logout(): Promise<void>;
+  /** Check a QR/manual deal code. Rejects with `invalid_code` for unknown or someone else's codes. */
+  verifyCode(code: string): Promise<ApprovedOffer>;
+  getOffer(offerId: string): Promise<ApprovedOffer>;
+  confirmPurchase(offerId: string, input: PurchaseInput): Promise<PurchaseSummary>;
 }

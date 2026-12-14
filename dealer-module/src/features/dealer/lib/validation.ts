@@ -94,3 +94,57 @@ export function validateBid(values: BidValues, standardPrice: number): BidValida
   const ok = Object.keys(fieldErrors).length === 0;
   return { fieldErrors, prices: ok ? (parsed as Record<TierSize, number>) : null };
 }
+
+// ---- purchase confirmation ---------------------------------------------------------------------
+const TXN_REF = /^[A-Za-z0-9][A-Za-z0-9\-_/]{5,39}$/;
+const DEAL_CODE = /^BB-[A-Z0-9]{4}-[0-9]{2}$/;
+
+/** Pull a deal code such as BB-7K2Q-41 out of a QR payload (plain code, URL, or text containing it). */
+export function extractDealCode(payload: string): string | null {
+  const match = payload.toUpperCase().match(/BB-[A-Z0-9]{4}-[0-9]{2}/);
+  return match ? match[0] : null;
+}
+
+export function isValidDealCode(raw: string): boolean {
+  return DEAL_CODE.test(raw.trim().toUpperCase());
+}
+
+export type PurchaseValues = {
+  transactionRef: string;
+  invoiceNumber: string;
+  amount: string;
+  purchaseDate: string;
+  productDetail: string;
+  notes: string;
+};
+export type PurchaseErrors = Partial<Record<keyof PurchaseValues, string>>;
+
+/** Local calendar date as YYYY-MM-DD (not UTC, so an Indian dealer's "today" is their today). */
+export function localToday(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/**
+ * Client-side check of the showroom transaction details. The server repeats every rule and also
+ * checks the purchase date against the offer date. `now` is injectable for tests.
+ */
+export function validatePurchase(values: PurchaseValues, approvedPrice: number, now: number = Date.now()): PurchaseErrors {
+  const e: PurchaseErrors = {};
+  if (!TXN_REF.test(values.transactionRef.trim())) e.transactionRef = 'Use 6 to 40 letters, numbers, dashes or slashes.';
+  const invoice = values.invoiceNumber.trim();
+  if (invoice.length < 3 || invoice.length > 40) e.invoiceNumber = 'Enter the invoice number (3 to 40 characters).';
+  const amount = parsePrice(values.amount);
+  if (amount === null) e.amount = 'Enter the sale amount in whole rupees.';
+  else if (amount !== approvedPrice) e.amount = `The sale amount must equal the approved price of ${inr(approvedPrice)}.`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(values.purchaseDate)) e.purchaseDate = 'Enter the purchase date.';
+  else {
+    // UTC+14 is the furthest-ahead timezone: only a later date is truly in the future.
+    const latest = new Date(now + 14 * 3_600_000).toISOString().slice(0, 10);
+    if (values.purchaseDate > latest) e.purchaseDate = 'The purchase date cannot be in the future.';
+  }
+  const detail = values.productDetail.trim();
+  if (detail.length < 3 || detail.length > 200) e.productDetail = 'Describe the product sold (model, variant or serial number).';
+  if (values.notes.length > 300) e.notes = 'Keep notes under 300 characters.';
+  return e;
+}

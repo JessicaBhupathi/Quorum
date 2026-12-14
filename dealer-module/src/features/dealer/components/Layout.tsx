@@ -18,6 +18,7 @@ export function Layout() {
             <NavLink to={paths.dashboard} className={link}>Dashboard</NavLink>
             <NavLink to={paths.pools} className={link}>Available pools</NavLink>
             <NavLink to={paths.bids} className={link}>My bids</NavLink>
+            <NavLink to={paths.verify} className={link}>Verify buyer</NavLink>
           </nav>
           <div className="d-user">
             <span className="d-user__name">{dealer?.businessName}</span>
@@ -25,8 +26,8 @@ export function Layout() {
             <button
               type="button"
               className="d-btn d-btn--light"
-              onClick={() => {
-                signOut();
+              onClick={async () => {
+                await signOut();
                 navigate(paths.login, { replace: true });
               }}
             >

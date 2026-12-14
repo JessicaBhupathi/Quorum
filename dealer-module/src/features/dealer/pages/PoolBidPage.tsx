@@ -7,7 +7,7 @@ import { Field } from '../components/Field';
 import { PriceLadder } from '../components/PriceLadder';
 import { ProgressBar } from '../components/ProgressBar';
 import { BidStatusBadge } from '../components/StatusBadge';
-import { discountPct, formatDate, inr, timeLeft } from '../lib/format';
+import { discountPct, formatDate, inr, POOL_STATUS_LABELS, timeLeft } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { parsePrice, validateBid, type BidValues } from '../lib/validation';
 import { paths } from '../routes';
@@ -60,6 +60,7 @@ function PoolSummary({ pool }: { pool: Pool }) {
         <div><dt>Product category</dt><dd>{pool.category}</dd></div>
         <div><dt>City</dt><dd>{pool.city}</dd></div>
         <div><dt>Brand</dt><dd>{pool.brand ?? 'Any brand'}</dd></div>
+        <div><dt>Pool status</dt><dd>{POOL_STATUS_LABELS[pool.status]}</dd></div>
         <div><dt>Closes</dt><dd><Countdown closesAt={pool.closesAt} /></dd></div>
         <div><dt>Standard price</dt><dd>{inr(pool.standardPrice)}</dd></div>
         <div><dt>Buyer deposit</dt><dd>{inr(pool.deposit)}</dd></div>
