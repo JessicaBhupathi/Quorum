@@ -6,6 +6,7 @@ from backend.app.database import Base, engine, get_db
 from backend.app import models, schemas
 from backend.app.services.auth_service import hash_password, verify_password
 from backend.app.services.price_service import calculate_final_price
+from backend.app.security import create_access_token
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -73,17 +74,13 @@ def register_user(
 
 
 @app.post("/api/auth/login")
-def login_user(
-    credentials: schemas.UserLogin,
-    db: Session = Depends(get_db)
-):
+def login_user(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(
         models.User.email == credentials.email
     ).first()
 
     if not user or not verify_password(
-        credentials.password,
-        user.password_hash
+        credentials.password, user.password_hash
     ):
         raise HTTPException(
             status_code=401,
@@ -96,11 +93,19 @@ def login_user(
             detail="Account is pending verification"
         )
 
+    access_token = create_access_token(
+        data={
+            "sub": str(user.user_id),
+            "role": user.role
+        }
+    )
+
     return {
         "message": "Login successful",
+        "access_token": access_token,
+        "token_type": "bearer",
         "user": schemas.UserResponse.model_validate(user)
     }
-
 
 # ---------------- ADMIN ----------------
 
