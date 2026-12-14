@@ -2,15 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { Field } from '../components/Field';
-import { DEMO_PASSWORD } from '../api/seed';
 import { paths } from '../routes';
 import { AuthShell } from './AuthShell';
 
-const DEMO_ACCOUNTS = [
-  { label: 'Dealer A', email: 'dealer-a@demo.in' },
-  { label: 'Dealer B', email: 'dealer-b@demo.in' },
-  { label: 'Dealer C', email: 'dealer-c@demo.in' },
-];
 
 export function LoginPage() {
   const { dealer, ready, signIn } = useAuth();
@@ -48,17 +42,6 @@ export function LoginPage() {
         <button className="d-btn d-btn--block" type="submit" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button>
       </form>
       <p className="d-switch">New to BulkBuy? <Link to={paths.register}>Register your business</Link></p>
-      <section className="d-demo" aria-label="Demo accounts">
-        <h2>Try a demo account</h2>
-        <p className="d-hint">Sample data for testing. Password for all: {DEMO_PASSWORD}</p>
-        <div className="d-demo__row">
-          {DEMO_ACCOUNTS.map((a) => (
-            <button key={a.email} type="button" className="d-btn d-btn--ghost" onClick={() => { setEmail(a.email); setPassword(DEMO_PASSWORD); setError(null); }}>
-              Fill in {a.label}
-            </button>
-          ))}
-        </div>
-      </section>
     </AuthShell>
   );
 }

@@ -38,10 +38,13 @@ describe('login', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.');
   });
-  it('signs in with a demo account and lands on the dashboard', async () => {
+  it('signs in with entered credentials and does not show demo account shortcuts', async () => {
     const user = userEvent.setup();
     renderAt('/dealer/login');
-    await user.click(await screen.findByRole('button', { name: 'Fill in Dealer B' }));
+    expect(screen.queryByRole('region', { name: 'Demo accounts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Fill in Dealer/ })).not.toBeInTheDocument();
+    await user.type(await screen.findByLabelText('Email'), 'dealer-b@demo.in');
+    await user.type(screen.getByLabelText('Password'), 'DemoPass123!');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await heading('Welcome back, Anitha Rao')).toBeInTheDocument();
   });

@@ -19,9 +19,7 @@ npm run typecheck
 npm run build
 ```
 
-Demo logins (password `DemoPass123!`): `dealer-a@demo.in`, `dealer-b@demo.in`, `dealer-c@demo.in`. Dealer B has bids in all three statuses
-and these buyer codes: `BB-7K2Q-41` (active), `BB-9M4R-52`, `BB-3C8W-63` (active), `BB-EXPD-10` (expired), `BB-USED-77` (already used).
-`BB-OTHR-31` belongs to Dealer A, so it is invalid for everyone else.
+The login screen does not display or autofill demo credentials. Mock mode still uses isolated sample data for frontend development; do not treat mock accounts, offers, QR codes, or purchases as production records.
 
 ### Run the full stack with the reference backend
 
@@ -81,7 +79,11 @@ src/features/dealer/
 
 ## Notes
 
-- The original 73 tests are unchanged. To keep them untouched, the mock has `mockConfig.requireSession`; the original unit tests turn it off, while the contract and Day 2 suites run with it on (like the real server).
+- The existing test cases are retained. The login-screen test now enters credentials manually and asserts that demo-account shortcuts are not rendered. The mock has `mockConfig.requireSession`; unit tests turn it off where appropriate, while contract suites run with it on (like the real server).
 - Mock mode stores everything, including SHA-256-hashed demo passwords and codes, in browser storage. It is for development only.
 - Sale details typed into the purchase form are kept in `sessionStorage` so a refresh restores them, and are cleared on sign-out.
 - The reference backend, API contract and remaining limitations are in the project root README.
+
+## Phase 3 shared-backend status
+
+See [`docs/PHASE3_INTEGRATION_AUDIT.md`](docs/PHASE3_INTEGRATION_AUDIT.md) for the repository-backed schema/API audit and the exact remaining Admin/Buyer backend dependencies. The current shared FastAPI snapshot supports dealer registration/login, pool reads, and four-tier bid submission/history, but it does not yet implement the shared Admin approval contract or Buyer offer/QR/purchase workflow. Do not present mock mode or the reference backend as production integration.
