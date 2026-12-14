@@ -419,6 +419,27 @@ def submit_bid(
     }
 
 
+# ---------------- DEALER BID RETRIEVAL ----------------
+
+@app.get("/api/dealer/bids", response_model=list[schemas.BidResponse])
+def get_dealer_bids(
+    dealer_id: int = None,
+    pool_id: int = None,
+    db: Session = Depends(get_db)
+):
+    query = db.query(models.Bid)
+
+    if dealer_id is not None:
+        query = query.filter(models.Bid.dealer_id == dealer_id)
+
+    if pool_id is not None:
+        query = query.filter(models.Bid.pool_id == pool_id)
+
+    bids = query.order_by(models.Bid.bid_id.desc()).all()
+
+    return bids
+
+
 # ---------------- DEALER ----------------
 
 @app.get("/api/dealer/products")
