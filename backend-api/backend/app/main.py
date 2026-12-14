@@ -7,6 +7,7 @@ from backend.app import models, schemas
 from backend.app.services.auth_service import hash_password, verify_password
 from backend.app.services.price_service import calculate_final_price
 from backend.app.security import create_access_token
+from backend.app.dependencies import get_current_user, require_role
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -135,10 +136,14 @@ def login_user(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
         "user": schemas.UserResponse.model_validate(user)
     }
 
+
 # ---------------- ADMIN ----------------
 
 @app.get("/api/admin/users")
-def get_users(db: Session = Depends(get_db)):
+def get_users(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("admin"))
+):
     users = db.query(models.User).all()
 
     return [
@@ -155,7 +160,10 @@ def get_users(db: Session = Depends(get_db)):
 # ---------------- BUYER ----------------
 
 @app.get("/api/buyer/products")
-def get_products(db: Session = Depends(get_db)):
+def get_products(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("buyer"))
+):
     products = db.query(models.Product).all()
 
     return [
@@ -172,7 +180,10 @@ def get_products(db: Session = Depends(get_db)):
 
 
 @app.get("/api/buyer/pools")
-def get_pools(db: Session = Depends(get_db)):
+def get_pools(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("buyer"))
+):
     pools = db.query(models.Pool).all()
 
     result = []
@@ -201,7 +212,8 @@ def get_pools(db: Session = Depends(get_db)):
 @app.post("/api/buyer/pools", status_code=201)
 def create_pool(
     pool_data: schemas.PoolCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("buyer"))
 ):
     product = db.query(models.Product).filter(
         models.Product.product_id == pool_data.product_id
@@ -213,27 +225,12 @@ def create_pool(
             detail="Product not found"
         )
 
-    buyer = db.query(models.User).filter(
-        models.User.user_id == pool_data.created_by
-    ).first()
-
-    if not buyer or buyer.role != "buyer":
-        raise HTTPException(
-            status_code=404,
-            detail="Valid buyer not found"
-        )
-
-    if buyer.status != "verified":
-        raise HTTPException(
-            status_code=403,
-            detail="Buyer account is not verified"
-        )
-
+    # Create the buying pool using the logged-in buyer
     new_pool = models.Pool(
         product_id=product.product_id,
         product_name=product.product_name,
         category=product.category,
-        created_by=buyer.user_id,
+        created_by=current_user.user_id,
         target_qty=pool_data.target_qty,
         joined_qty=1,
         base_price=product.original_price,
@@ -252,9 +249,10 @@ def create_pool(
             detail="Could not create buying pool"
         )
 
+    # Automatically add creator as first member
     creator_membership = models.PoolMember(
         pool_id=new_pool.pool_id,
-        user_id=buyer.user_id
+        user_id=current_user.user_id
     )
 
     try:
@@ -285,8 +283,8 @@ def create_pool(
 @app.post("/api/buyer/pools/{pool_id}/join")
 def join_pool(
     pool_id: int,
-    join_data: schemas.PoolJoin,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("buyer"))
 ):
     pool = db.query(models.Pool).filter(
         models.Pool.pool_id == pool_id
@@ -310,25 +308,10 @@ def join_pool(
             detail="Pool is already full"
         )
 
-    buyer = db.query(models.User).filter(
-        models.User.user_id == join_data.user_id
-    ).first()
-
-    if not buyer or buyer.role != "buyer":
-        raise HTTPException(
-            status_code=404,
-            detail="Valid buyer not found"
-        )
-
-    if buyer.status != "verified":
-        raise HTTPException(
-            status_code=403,
-            detail="Buyer account is not verified"
-        )
-
+    # Prevent duplicate joining
     existing_member = db.query(models.PoolMember).filter(
         models.PoolMember.pool_id == pool_id,
-        models.PoolMember.user_id == join_data.user_id
+        models.PoolMember.user_id == current_user.user_id
     ).first()
 
     if existing_member:
@@ -337,10 +320,11 @@ def join_pool(
             detail="Buyer has already joined this pool"
         )
 
+    # Add buyer and update count
     try:
         member = models.PoolMember(
             pool_id=pool_id,
-            user_id=join_data.user_id
+            user_id=current_user.user_id
         )
 
         db.add(member)
@@ -358,7 +342,7 @@ def join_pool(
     return {
         "message": "Successfully joined buying pool",
         "pool_id": pool.pool_id,
-        "user_id": join_data.user_id,
+        "user_id": current_user.user_id,
         "joined_qty": pool.joined_qty,
         "target_qty": pool.target_qty
     }
@@ -369,7 +353,8 @@ def join_pool(
 @app.post("/api/dealer/bids", status_code=201)
 def submit_bid(
     bid_data: schemas.BidCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("dealer"))
 ):
     pool = db.query(models.Pool).filter(
         models.Pool.pool_id == bid_data.pool_id
@@ -387,32 +372,18 @@ def submit_bid(
             detail="Bids can only be submitted for open pools"
         )
 
-    dealer = db.query(models.User).filter(
-        models.User.user_id == bid_data.dealer_id
-    ).first()
-
-    if not dealer or dealer.role != "dealer":
-        raise HTTPException(
-            status_code=404,
-            detail="Valid dealer not found"
-        )
-
-    if dealer.status != "verified":
-        raise HTTPException(
-            status_code=403,
-            detail="Dealer account is not verified"
-        )
-
+    # Check minimum quantity
     if bid_data.min_qty > pool.target_qty:
         raise HTTPException(
             status_code=400,
             detail="Minimum quantity cannot exceed pool target"
         )
 
+    # Create bid using the logged-in dealer
     new_bid = models.Bid(
         pool_id=pool.pool_id,
-        dealer_id=dealer.user_id,
-        dealer_name=dealer.business_name or dealer.name,
+        dealer_id=current_user.user_id,
+        dealer_name=current_user.business_name or current_user.name,
         offered_price=bid_data.offered_price,
         min_qty=bid_data.min_qty,
         delivery_days=bid_data.delivery_days,
@@ -441,14 +412,14 @@ def submit_bid(
 
 @app.get("/api/dealer/bids", response_model=list[schemas.BidResponse])
 def get_dealer_bids(
-    dealer_id: int = None,
     pool_id: int = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("dealer"))
 ):
-    query = db.query(models.Bid)
-
-    if dealer_id is not None:
-        query = query.filter(models.Bid.dealer_id == dealer_id)
+    # Dealers can only view their own bids
+    query = db.query(models.Bid).filter(
+        models.Bid.dealer_id == current_user.user_id
+    )
 
     if pool_id is not None:
         query = query.filter(models.Bid.pool_id == pool_id)
@@ -458,10 +429,13 @@ def get_dealer_bids(
     return bids
 
 
-# ---------------- DEALER ----------------
+# ---------------- DEALER PRODUCTS ----------------
 
 @app.get("/api/dealer/products")
-def get_dealer_products(db: Session = Depends(get_db)):
+def get_dealer_products(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("dealer"))
+):
     products = db.query(models.Product).all()
 
     return [
