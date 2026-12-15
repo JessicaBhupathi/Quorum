@@ -57,27 +57,6 @@ def get_pool_data(db: Session, pool: models.Pool):
     }
 
 
-# def get_bid_data(db: Session, bid: DealerBid):
-#     tiers = db.scalars(
-#         select(DealerBidTier)
-#         .where(DealerBidTier.bid_id == bid.bid_id)
-#         .order_by(DealerBidTier.min_buyers)
-#     ).all()
-
-#     return {
-#         "id": str(bid.bid_id),
-#         "poolId": str(bid.pool_id),
-#         "dealerId": str(bid.dealer_id),
-#         "stockConfirmed": bid.stock_confirmed,
-#         "status": bid.status,
-#         "submittedAt": bid.submitted_at.isoformat() if bid.submitted_at else "",
-#         "tiers": [
-#             {"minBuyers": tier.min_buyers, "price": tier.price}
-#             for tier in tiers
-#         ],
-#     }
-
-
 def get_bid_data(db: Session, bid: DealerBid):
     tiers = db.scalars(
         select(DealerBidTier)
@@ -196,6 +175,10 @@ def submit_bid(
     if product is None:
         fail(404, "not_found", "Pool product not found.")
 
+    # Prevent dealers from bidding on their own pools or products.
+    if pool.created_by == user.user_id or product.dealer_id == user.user_id:
+        fail(403, "own_pool", "You cannot bid on your own pool.")
+
     standard = int(round(product.original_price))
     prices = body.prices
     errors = {}
@@ -210,7 +193,11 @@ def submit_bid(
     for tier in (5, 10, 15, 20):
         price = prices[str(tier)]
 
-        if isinstance(price, bool) or not isinstance(price, int) or not 1 <= price <= 100_000_000:
+        if (
+            isinstance(price, bool)
+            or not isinstance(price, int)
+            or not 1 <= price <= 100_000_000
+        ):
             errors[str(tier)] = "Use a whole rupee amount."
         elif price > standard:
             errors[str(tier)] = "Must not be above the standard price."
@@ -218,6 +205,7 @@ def submit_bid(
     for small, big in zip((5, 10, 15), (10, 15, 20)):
         if str(small) in errors or str(big) in errors:
             continue
+
         if prices[str(big)] > prices[str(small)]:
             errors[str(big)] = (
                 f"Must be the same as or lower than the {small}-buyer price."
@@ -232,7 +220,11 @@ def submit_bid(
     if errors:
         raise HTTPException(
             status_code=422,
-            detail={"code": "invalid_bid", "errors": errors},
+            detail={
+                "code": "invalid_bid",
+                "message": "Please correct the highlighted bid fields.",
+                "fields": errors,
+            },
         )
 
     bid = DealerBid(
