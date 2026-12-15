@@ -1,6 +1,6 @@
 
 from datetime import datetime
-from typing import Optional
+from typing import Optional, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -92,6 +92,38 @@ class BidResponse(BaseModel):
     delivery_days: int
     notes: Optional[str] = None
     status: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------------- OFFER RESPONSE SCHEMAS ----------------
+
+class OfferDecision(BaseModel):
+    response: Literal["accepted", "declined"]
+
+
+class OfferResponseResponse(BaseModel):
+    response_id: int
+    bid_id: int
+    pool_id: int
+    buyer_id: int
+    response: str
+    responded_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------------- VERIFICATION CODE SCHEMAS ----------------
+
+class VerificationCodeResponse(BaseModel):
+    verification_id: int
+    code: str
+    bid_id: int
+    pool_id: int
+    buyer_id: int
+    expires_at: datetime
+    is_redeemed: bool
+    redeemed_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
 

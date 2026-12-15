@@ -27,6 +27,8 @@ class User(Base):
     products = relationship("Product", back_populates="dealer")
     created_pools = relationship("Pool", back_populates="creator")
     pool_memberships = relationship("PoolMember", back_populates="user")
+    offer_responses = relationship("OfferResponse", back_populates="buyer")
+    verification_codes = relationship("VerificationCode", back_populates="buyer")
 
 
 class Product(Base):
@@ -49,14 +51,12 @@ class Pool(Base):
 
     pool_id = Column(Integer, primary_key=True, index=True)
 
-    # Product information
     product_id = Column(
         Integer, ForeignKey("products.product_id"), nullable=True
     )
     product_name = Column(String(150), nullable=False)
     category = Column(String(100))
 
-    # Pool information
     created_by = Column(Integer, ForeignKey("users.user_id"), nullable=False)
     target_qty = Column(Integer, nullable=False)
     joined_qty = Column(Integer, default=0)
@@ -66,7 +66,6 @@ class Pool(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    # Backward-compatible names used by the existing pool test
     target_buyers = synonym("target_qty")
     current_buyers = synonym("joined_qty")
 
@@ -75,6 +74,8 @@ class Pool(Base):
     members = relationship("PoolMember", back_populates="pool")
     bids = relationship("Bid", back_populates="pool")
     redemptions = relationship("Redemption", back_populates="pool")
+    offer_responses = relationship("OfferResponse", back_populates="pool")
+    verification_codes = relationship("VerificationCode", back_populates="pool")
 
 
 class PoolMember(Base):
@@ -107,6 +108,59 @@ class Bid(Base):
     status = Column(String(20), default="pending")
 
     pool = relationship("Pool", back_populates="bids")
+    offer_responses = relationship("OfferResponse", back_populates="bid")
+    verification_codes = relationship("VerificationCode", back_populates="bid")
+
+
+class OfferResponse(Base):
+    __tablename__ = "offer_responses"
+
+    response_id = Column(Integer, primary_key=True, index=True)
+    bid_id = Column(Integer, ForeignKey("bids.bid_id"), nullable=False)
+    pool_id = Column(Integer, ForeignKey("pools.pool_id"), nullable=False)
+    buyer_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+
+    response = Column(String(20), nullable=False)
+    responded_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint(
+            "bid_id", "buyer_id",
+            name="unique_buyer_offer_response"
+        ),
+    )
+
+    bid = relationship("Bid", back_populates="offer_responses")
+    pool = relationship("Pool", back_populates="offer_responses")
+    buyer = relationship("User", back_populates="offer_responses")
+
+
+class VerificationCode(Base):
+    __tablename__ = "verification_codes"
+
+    verification_id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(100), unique=True, nullable=False, index=True)
+
+    bid_id = Column(Integer, ForeignKey("bids.bid_id"), nullable=False)
+    pool_id = Column(Integer, ForeignKey("pools.pool_id"), nullable=False)
+    buyer_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    is_redeemed = Column(Boolean, default=False, nullable=False)
+    redeemed_at = Column(DateTime(timezone=True), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint(
+            "bid_id", "buyer_id",
+            name="unique_buyer_bid_verification"
+        ),
+    )
+
+    bid = relationship("Bid", back_populates="verification_codes")
+    pool = relationship("Pool", back_populates="verification_codes")
+    buyer = relationship("User", back_populates="verification_codes")
 
 
 class Redemption(Base):

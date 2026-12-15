@@ -9,6 +9,7 @@ from backend.app.services.auth_service import hash_password, verify_password
 from backend.app.services.price_service import calculate_final_price
 from backend.app.security import create_access_token
 from backend.app.dependencies import require_role
+from backend.app.routes.offer_routes import router as offer_router
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -18,6 +19,8 @@ app = FastAPI(
     description="Backend server for the Quorum group buying platform",
     version="1.0.0"
 )
+app.include_router(offer_router)
+
 
 # Enable CORS for frontend modules
 app.add_middleware(
