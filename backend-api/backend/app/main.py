@@ -1,3 +1,4 @@
+
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -7,7 +8,7 @@ from backend.app import models, schemas
 from backend.app.services.auth_service import hash_password, verify_password
 from backend.app.services.price_service import calculate_final_price
 from backend.app.security import create_access_token
-from backend.app.dependencies import get_current_user, require_role
+from backend.app.dependencies import require_role
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -18,7 +19,7 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Enable CORS so frontend modules (Live Server) can call FastAPI
+# Enable CORS for frontend modules
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -28,11 +29,16 @@ app.add_middleware(
 )
 
 
+# ---------------- DEFAULT ADMIN ----------------
+
 @app.on_event("startup")
 def seed_default_admin():
     db = SessionLocal()
     try:
-        admin = db.query(models.User).filter(models.User.email == "admin@quorum.com").first()
+        admin = db.query(models.User).filter(
+            models.User.email == "admin@quorum.com"
+        ).first()
+
         if not admin:
             default_admin = models.User(
                 name="Quorum Admin",
@@ -46,6 +52,8 @@ def seed_default_admin():
     finally:
         db.close()
 
+
+# ---------------- HOME ----------------
 
 @app.get("/")
 def home():
@@ -103,7 +111,10 @@ def register_user(
 
 
 @app.post("/api/auth/login")
-def login_user(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
+def login_user(
+    credentials: schemas.UserLogin,
+    db: Session = Depends(get_db)
+):
     user = db.query(models.User).filter(
         models.User.email == credentials.email
     ).first()
@@ -151,10 +162,162 @@ def get_users(
             "user_id": user.user_id,
             "name": user.name,
             "email": user.email,
-            "role": user.role
+            "role": user.role,
+            "business_name": user.business_name,
+            "gst_number": user.gst_number,
+            "status": user.status
         }
         for user in users
     ]
+
+
+@app.get("/api/admin/pools")
+def get_admin_pools(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("admin"))
+):
+    pools = db.query(models.Pool).order_by(
+        models.Pool.pool_id.desc()
+    ).all()
+
+    result = []
+
+    for pool in pools:
+        price_details = calculate_final_price(
+            pool.base_price,
+            pool.joined_qty
+        )
+
+        result.append({
+            "pool_id": pool.pool_id,
+            "product_id": pool.product_id,
+            "product_name": pool.product_name,
+            "category": pool.category,
+            "target_buyers": pool.target_qty,
+            "current_buyers": pool.joined_qty,
+            "base_price": pool.base_price,
+            "deadline": pool.deadline,
+            "status": pool.status,
+            **price_details
+        })
+
+    return result
+
+
+@app.patch("/api/admin/dealers/{dealer_id}/verify")
+def update_dealer_status(
+    dealer_id: int,
+    update_data: dict,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("admin"))
+):
+    new_status = update_data.get("status")
+
+    if new_status not in ["verified", "rejected"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Status must be verified or rejected"
+        )
+
+    dealer = db.query(models.User).filter(
+        models.User.user_id == dealer_id,
+        models.User.role == "dealer"
+    ).first()
+
+    if not dealer:
+        raise HTTPException(
+            status_code=404,
+            detail="Dealer not found"
+        )
+
+    dealer.status = new_status
+
+    try:
+        db.commit()
+        db.refresh(dealer)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Could not update dealer status"
+        )
+
+    return {
+        "message": f"Dealer {new_status} successfully",
+        "dealer_id": dealer.user_id,
+        "status": dealer.status
+    }
+
+
+@app.get("/api/admin/bids", response_model=list[schemas.BidResponse])
+def get_admin_bids(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("admin"))
+):
+    return db.query(models.Bid).order_by(
+        models.Bid.bid_id.desc()
+    ).all()
+
+
+@app.patch("/api/admin/bids/{bid_id}/approve")
+def approve_bid(
+    bid_id: int,
+    update_data: dict,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("admin"))
+):
+    bid = db.query(models.Bid).filter(
+        models.Bid.bid_id == bid_id
+    ).first()
+
+    if not bid:
+        raise HTTPException(
+            status_code=404,
+            detail="Bid not found"
+        )
+
+    if bid.status != "pending":
+        raise HTTPException(
+            status_code=400,
+            detail="Only pending bids can be approved"
+        )
+
+    pool = db.query(models.Pool).filter(
+        models.Pool.pool_id == bid.pool_id
+    ).first()
+
+    try:
+        bid.status = "approved"
+
+        # Reject other pending bids for the same pool
+        other_bids = db.query(models.Bid).filter(
+            models.Bid.pool_id == bid.pool_id,
+            models.Bid.bid_id != bid_id,
+            models.Bid.status == "pending"
+        ).all()
+
+        for other_bid in other_bids:
+            other_bid.status = "rejected"
+
+        # Publish the pool after selecting its winning bid
+        if pool:
+            pool.status = "published"
+
+        db.commit()
+        db.refresh(bid)
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Could not approve bid"
+        )
+
+    return {
+        "message": "Bid approved successfully",
+        "bid": schemas.BidResponse.model_validate(bid),
+        "pool_status": pool.status if pool else None
+    }
 
 
 # ---------------- BUYER ----------------
@@ -207,8 +370,6 @@ def get_pools(
     return result
 
 
-# ---------------- CREATE BUYING POOL ----------------
-
 @app.post("/api/buyer/pools", status_code=201)
 def create_pool(
     pool_data: schemas.PoolCreate,
@@ -225,7 +386,6 @@ def create_pool(
             detail="Product not found"
         )
 
-    # Create the buying pool using the logged-in buyer
     new_pool = models.Pool(
         product_id=product.product_id,
         product_name=product.product_name,
@@ -249,7 +409,6 @@ def create_pool(
             detail="Could not create buying pool"
         )
 
-    # Automatically add creator as first member
     creator_membership = models.PoolMember(
         pool_id=new_pool.pool_id,
         user_id=current_user.user_id
@@ -277,8 +436,6 @@ def create_pool(
         "status": new_pool.status
     }
 
-
-# ---------------- JOIN BUYING POOL ----------------
 
 @app.post("/api/buyer/pools/{pool_id}/join")
 def join_pool(
@@ -308,7 +465,6 @@ def join_pool(
             detail="Pool is already full"
         )
 
-    # Prevent duplicate joining
     existing_member = db.query(models.PoolMember).filter(
         models.PoolMember.pool_id == pool_id,
         models.PoolMember.user_id == current_user.user_id
@@ -320,7 +476,6 @@ def join_pool(
             detail="Buyer has already joined this pool"
         )
 
-    # Add buyer and update count
     try:
         member = models.PoolMember(
             pool_id=pool_id,
@@ -348,7 +503,7 @@ def join_pool(
     }
 
 
-# ---------------- DEALER BID SUBMISSION ----------------
+# ---------------- DEALER ----------------
 
 @app.post("/api/dealer/bids", status_code=201)
 def submit_bid(
@@ -372,14 +527,12 @@ def submit_bid(
             detail="Bids can only be submitted for open pools"
         )
 
-    # Check minimum quantity
     if bid_data.min_qty > pool.target_qty:
         raise HTTPException(
             status_code=400,
             detail="Minimum quantity cannot exceed pool target"
         )
 
-    # Create bid using the logged-in dealer
     new_bid = models.Bid(
         pool_id=pool.pool_id,
         dealer_id=current_user.user_id,
@@ -408,15 +561,12 @@ def submit_bid(
     }
 
 
-# ---------------- DEALER BID RETRIEVAL ----------------
-
 @app.get("/api/dealer/bids", response_model=list[schemas.BidResponse])
 def get_dealer_bids(
     pool_id: int = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role("dealer"))
 ):
-    # Dealers can only view their own bids
     query = db.query(models.Bid).filter(
         models.Bid.dealer_id == current_user.user_id
     )
@@ -424,12 +574,8 @@ def get_dealer_bids(
     if pool_id is not None:
         query = query.filter(models.Bid.pool_id == pool_id)
 
-    bids = query.order_by(models.Bid.bid_id.desc()).all()
+    return query.order_by(models.Bid.bid_id.desc()).all()
 
-    return bids
-
-
-# ---------------- DEALER PRODUCTS ----------------
 
 @app.get("/api/dealer/products")
 def get_dealer_products(
