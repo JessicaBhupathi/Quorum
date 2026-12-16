@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Approve Offer | Quorum Admin</title>
+  <title>Approve & Monitor Offers | Quorum Admin</title>
   <link rel="stylesheet" href="css/admin.css">
   <style>
-    .approval-card { background: #fff; padding: 28px; border-radius: 12px; max-width: 620px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .approval-card { background: #fff; padding: 28px; border-radius: 12px; max-width: 680px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 32px; }
     .row { margin-bottom: 14px; font-size: 1rem; }
     textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 6px; }
   </style>
@@ -22,23 +22,44 @@
   </div>
 
   <div class="main">
-    <div class="header"><h1>Final Offer Approval</h1></div>
+    <div class="header"><h1>Final Offer Approval & Publishing</h1></div>
 
     <div class="approval-card" id="offerCard">
       <div class="row"><strong>Selected Bid:</strong> <span id="bidInfo">Loading...</span></div>
       <div class="row"><strong>Dealer:</strong> <span id="dealerInfo">—</span></div>
-      <div class="row"><strong>Pool Product:</strong> <span id="poolInfo">—</span></div>
-      <div class="row"><strong>Final Group Price:</strong> <span id="priceInfo" style="color:#16a34a; font-weight:700;">—</span></div>
+      <div class="row"><strong>Pool & Tier Pricing:</strong> <span id="poolInfo">—</span></div>
+      <div class="row"><strong>Winning Group Price:</strong> <span id="priceInfo" style="color:#16a34a; font-weight:700;">—</span></div>
       <div class="row"><strong>Delivery & Terms:</strong> <span id="termsInfo">—</span></div>
 
-      <label><strong>Admin Approval Note (visible to Buyer & Dealer):</strong></label>
-      <textarea id="adminNote" rows="3" placeholder="e.g., Offer verified and approved. QR vouchers unlocked for pool members."></textarea>
+      <label><strong>Admin Approval Note (published to Buyers & Dealer):</strong></label>
+      <textarea id="adminNote" rows="3" placeholder="e.g., Winning bulk offer approved and published to all pool members."></textarea>
 
       <div style="margin-top:20px; display:flex; gap:12px;">
         <button class="btn btn-success" id="approveBtn" onclick="confirmApproval()">Approve & Publish Final Offer</button>
-        <a href="dealer-bids.html" class="btn btn-danger" style="text-decoration:none;">Cancel</a>
+        <a href="dealer-bids.html" class="btn btn-danger" style="text-decoration:none;">Back to Bids</a>
       </div>
     </div>
+
+    <div class="header">
+      <h2>Published Offers — Buyer Acceptance & Rejection Monitor</h2>
+      <button class="btn btn-primary" onclick="loadPublishedMonitor()">Refresh Status</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Pool</th>
+          <th>Winning Dealer</th>
+          <th>Published Price</th>
+          <th>Delivery</th>
+          <th>Buyers Accepted</th>
+          <th>Buyers Rejected</th>
+          <th>Awaiting Response</th>
+          <th>Offer Status</th>
+        </tr>
+      </thead>
+      <tbody id="publishedOffersBody"></tbody>
+    </table>
   </div>
 
   <script src="js/admin.js"></script>
@@ -53,27 +74,58 @@
       const urlParams = new URLSearchParams(window.location.search);
       const bidId = parseInt(urlParams.get('bidId'));
 
-      selectedBid = bids.find(b => b.id === bidId) || bids.find(b => b.status === 'pending') || bids[0];
+      selectedBid = bids.find(b => b.id === bidId) || bids.find(b => b.status === 'pending');
       if (!selectedBid) {
-        document.getElementById('offerCard').innerHTML = '<p>No dealer bids available to approve.</p>';
+        document.getElementById('offerCard').innerHTML = '<p style="color:#475569;">No pending dealer bids awaiting approval. All submitted bids have been processed or none submitted yet.</p>';
+      } else {
+        selectedPool = pools.find(p => p.id === selectedBid.pool_id);
+        document.getElementById('bidInfo').innerText = `#${selectedBid.id} (Status: ${selectedBid.status.toUpperCase()})`;
+        document.getElementById('dealerInfo').innerText = selectedBid.dealer_name;
+        document.getElementById('poolInfo').innerText = selectedPool
+          ? `Pool #${selectedPool.id} — ${selectedPool.product_name} (Base: ₹${selectedPool.base_price} | ${selectedPool.tier_label})`
+          : `Pool #${selectedBid.pool_id}`;
+        document.getElementById('priceInfo').innerText = `₹${Number(selectedBid.offered_price).toLocaleString()} / unit`;
+        document.getElementById('termsInfo').innerText = `${selectedBid.delivery_days} | Min Qty: ${selectedBid.min_qty} | ${selectedBid.notes || 'Standard terms'}`;
+      }
+
+      await loadPublishedMonitor();
+    }
+
+    async function loadPublishedMonitor() {
+      const offers = await fetchPublishedOffers();
+      const tbody = document.getElementById('publishedOffersBody');
+      tbody.innerHTML = '';
+
+      if (offers.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#64748b;">No published offers yet. Approve a winning bid above to publish it to buyers.</td></tr>';
         return;
       }
 
-      selectedPool = pools.find(p => p.id === selectedBid.pool_id);
-
-      document.getElementById('bidInfo').innerText = `#${selectedBid.id} (Status: ${selectedBid.status.toUpperCase()})`;
-      document.getElementById('dealerInfo').innerText = selectedBid.dealer_name;
-      document.getElementById('poolInfo').innerText = selectedPool ? `Pool #${selectedPool.id} — ${selectedPool.product_name}` : `Pool #${selectedBid.pool_id}`;
-      document.getElementById('priceInfo').innerText = `₹${Number(selectedBid.offered_price).toLocaleString()} / unit`;
-      document.getElementById('termsInfo').innerText = `${selectedBid.delivery_days} | Min Qty: ${selectedBid.min_qty} | ${selectedBid.notes || 'Standard terms'}`;
+      offers.forEach(o => {
+        tbody.innerHTML += `
+          <tr>
+            <td><strong>Pool #${o.pool_id}</strong> — ${o.product_name}</td>
+            <td>${o.dealer_name}</td>
+            <td style="color:#16a34a; font-weight:700;">₹${Number(o.offered_price).toLocaleString()} <small style="color:#64748b;">(Base ₹${Number(o.base_price).toLocaleString()})</small></td>
+            <td>${o.delivery_days} Days</td>
+            <td><span class="badge verified">${o.accepted_count} Accepted</span></td>
+            <td><span class="badge rejected">${o.rejected_count} Rejected</span></td>
+            <td>${o.pending_count} Pending</td>
+            <td><span class="badge verified">PUBLISHED</span></td>
+          </tr>`;
+      });
     }
 
     async function confirmApproval() {
       if (!selectedBid) return;
       const note = document.getElementById('adminNote').value.trim();
-      await approveBidAPI(selectedBid.id, selectedBid.pool_id, note);
-      alert(`Offer #${selectedBid.id} from ${selectedBid.dealer_name} approved! Pool status updated to PUBLISHED.`);
-      window.location.href = 'dealer-bids.html';
+      try {
+        await approveBidAPI(selectedBid.id, selectedBid.pool_id, note);
+        alert(`Offer #${selectedBid.id} from ${selectedBid.dealer_name} approved and published to buyers!`);
+        await loadOfferDetails();
+      } catch (err) {
+        alert(err.message);
+      }
     }
 
     loadOfferDetails();

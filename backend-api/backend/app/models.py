@@ -122,6 +122,7 @@ class OfferResponse(Base):
     buyer_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
 
     response = Column(String(20), nullable=False)
+    decision = synonym("response")
     responded_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

@@ -8,7 +8,7 @@ from backend.app import models, schemas
 from backend.app.services.auth_service import hash_password, verify_password
 from backend.app.services.price_service import calculate_final_price
 from backend.app.security import create_access_token
-from backend.app.dependencies import require_role
+from backend.app.dependencies import get_current_user, require_role
 from backend.app.routes.offer_routes import router as offer_router
 
 
@@ -66,6 +66,7 @@ app.include_router(offer_router)
 
 # ---------------- CORS ----------------
 
+# Enable CORS so frontend modules (Live Server) can call FastAPI
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -75,16 +76,11 @@ app.add_middleware(
 )
 
 
-# ---------------- DEFAULT ADMIN ----------------
-
 @app.on_event("startup")
 def seed_default_admin():
     db = SessionLocal()
     try:
-        admin = db.query(models.User).filter(
-            models.User.email == "admin@quorum.com"
-        ).first()
-
+        admin = db.query(models.User).filter(models.User.email == "admin@quorum.com").first()
         if not admin:
             default_admin = models.User(
                 name="Quorum Admin",
@@ -98,8 +94,6 @@ def seed_default_admin():
     finally:
         db.close()
 
-
-# ---------------- HOME ----------------
 
 @app.get("/")
 def home():
@@ -157,10 +151,7 @@ def register_user(
 
 
 @app.post("/api/auth/login")
-def login_user(
-    credentials: schemas.UserLogin,
-    db: Session = Depends(get_db)
-):
+def login_user(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(
         models.User.email == credentials.email
     ).first()
@@ -208,10 +199,7 @@ def get_users(
             "user_id": user.user_id,
             "name": user.name,
             "email": user.email,
-            "role": user.role,
-            "business_name": user.business_name,
-            "gst_number": user.gst_number,
-            "status": user.status
+            "role": user.role
         }
         for user in users
     ]
@@ -222,18 +210,10 @@ def get_admin_pools(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role("admin"))
 ):
-    pools = db.query(models.Pool).order_by(
-        models.Pool.pool_id.desc()
-    ).all()
-
+    pools = db.query(models.Pool).all()
     result = []
-
     for pool in pools:
-        price_details = calculate_final_price(
-            pool.base_price,
-            pool.joined_qty
-        )
-
+        price_details = calculate_final_price(pool.base_price, pool.joined_qty)
         result.append({
             "pool_id": pool.pool_id,
             "product_id": pool.product_id,
@@ -242,129 +222,215 @@ def get_admin_pools(
             "location": pool.location,
             "target_buyers": pool.target_qty,
             "current_buyers": pool.joined_qty,
-            "base_price": pool.base_price,
             "deadline": pool.deadline,
             "status": pool.status,
             **price_details
         })
-
     return result
 
 
-@app.patch("/api/admin/dealers/{dealer_id}/verify")
-def update_dealer_status(
-    dealer_id: int,
-    update_data: dict,
+@app.get("/api/admin/bids")
+def get_all_admin_bids(
+    pool_id: int = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role("admin"))
 ):
-    new_status = update_data.get("status")
-
-    if new_status not in ["verified", "rejected"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Status must be verified or rejected"
-        )
-
-    dealer = db.query(models.User).filter(
-        models.User.user_id == dealer_id,
-        models.User.role == "dealer"
-    ).first()
-
-    if not dealer:
-        raise HTTPException(
-            status_code=404,
-            detail="Dealer not found"
-        )
-
-    dealer.status = new_status
-
-    try:
-        db.commit()
-        db.refresh(dealer)
-    except Exception:
-        db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Could not update dealer status"
-        )
-
-    return {
-        "message": f"Dealer {new_status} successfully",
-        "dealer_id": dealer.user_id,
-        "status": dealer.status
-    }
-
-
-@app.get("/api/admin/bids", response_model=list[schemas.BidResponse])
-def get_admin_bids(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_role("admin"))
-):
-    return db.query(models.Bid).order_by(
-        models.Bid.bid_id.desc()
-    ).all()
+    query = db.query(models.Bid)
+    if pool_id is not None:
+        query = query.filter(models.Bid.pool_id == pool_id)
+    bids = query.order_by(models.Bid.bid_id.desc()).all()
+    return [
+        {
+            "bid_id": b.bid_id,
+            "pool_id": b.pool_id,
+            "dealer_id": b.dealer_id,
+            "dealer_name": b.dealer_name,
+            "offered_price": b.offered_price,
+            "min_qty": b.min_qty,
+            "delivery_days": b.delivery_days,
+            "notes": b.notes,
+            "status": b.status
+        }
+        for b in bids
+    ]
 
 
 @app.patch("/api/admin/bids/{bid_id}/approve")
-def approve_bid(
+def approve_dealer_bid(
     bid_id: int,
-    update_data: dict,
+    payload: dict = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role("admin"))
 ):
-    bid = db.query(models.Bid).filter(
-        models.Bid.bid_id == bid_id
-    ).first()
+    winning_bid = db.query(models.Bid).filter(models.Bid.bid_id == bid_id).first()
+    if not winning_bid:
+        raise HTTPException(status_code=404, detail="Bid not found")
 
-    if not bid:
-        raise HTTPException(
-            status_code=404,
-            detail="Bid not found"
-        )
+    pool = db.query(models.Pool).filter(models.Pool.pool_id == winning_bid.pool_id).first()
+    if not pool:
+        raise HTTPException(status_code=404, detail="Pool not found")
 
-    if bid.status != "pending":
-        raise HTTPException(
-            status_code=400,
-            detail="Only pending bids can be approved"
-        )
-
-    pool = db.query(models.Pool).filter(
-        models.Pool.pool_id == bid.pool_id
-    ).first()
+    admin_note = (payload or {}).get("note", "").strip()
+    if admin_note:
+        existing_notes = winning_bid.notes or ""
+        winning_bid.notes = f"{existing_notes} | Admin Note: {admin_note}".strip(" |")
 
     try:
-        # The dealer's tier price is the approved final price.
-        bid.approved_final_price = bid.offered_price
-        bid.status = "approved"
+        winning_bid.approved_final_price = winning_bid.offered_price
+        winning_bid.status = "approved"
+        pool.status = "published"
 
         other_bids = db.query(models.Bid).filter(
-            models.Bid.pool_id == bid.pool_id,
+            models.Bid.pool_id == pool.pool_id,
             models.Bid.bid_id != bid_id,
             models.Bid.status == "pending"
         ).all()
-
-        for other_bid in other_bids:
-            other_bid.status = "rejected"
-
-        if pool:
-            pool.status = "published"
+        for b in other_bids:
+            b.status = "rejected"
 
         db.commit()
-        db.refresh(bid)
-
+        db.refresh(winning_bid)
     except Exception:
         db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Could not approve bid"
-        )
+        raise HTTPException(status_code=500, detail="Could not approve bid")
 
     return {
-        "message": "Bid approved successfully",
-        "bid": schemas.BidResponse.model_validate(bid),
-        "approved_final_price": bid.approved_final_price,
-        "pool_status": pool.status if pool else None
+        "message": "Winning offer approved and published to buyers",
+        "bid_id": winning_bid.bid_id,
+        "pool_id": pool.pool_id,
+        "pool_status": pool.status,
+        "offered_price": winning_bid.offered_price,
+        "approved_final_price": winning_bid.approved_final_price
+    }
+
+
+@app.get("/api/admin/offers")
+def get_admin_published_offers(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("admin"))
+):
+    published_pools = db.query(models.Pool).filter(models.Pool.status == "published").all()
+    offers = []
+
+    for pool in published_pools:
+        winning_bid = db.query(models.Bid).filter(
+            models.Bid.pool_id == pool.pool_id,
+            models.Bid.status == "approved"
+        ).first()
+        if not winning_bid:
+            continue
+
+        responses = db.query(models.OfferResponse).filter(
+            models.OfferResponse.pool_id == pool.pool_id
+        ).all()
+
+        accepted_count = sum(1 for r in responses if r.decision == "accepted")
+        rejected_count = sum(1 for r in responses if r.decision == "rejected")
+        pending_count = max(0, (pool.joined_qty or 0) - accepted_count - rejected_count)
+
+        offers.append({
+            "pool_id": pool.pool_id,
+            "product_name": pool.product_name,
+            "base_price": pool.base_price,
+            "joined_qty": pool.joined_qty,
+            "bid_id": winning_bid.bid_id,
+            "dealer_name": winning_bid.dealer_name,
+            "offered_price": winning_bid.offered_price,
+            "delivery_days": winning_bid.delivery_days,
+            "notes": winning_bid.notes,
+            "accepted_count": accepted_count,
+            "rejected_count": rejected_count,
+            "pending_count": pending_count
+        })
+
+    return offers
+
+
+# ---------------- PUBLISHED OFFERS FOR BUYERS ----------------
+
+@app.get("/api/buyer/offers")
+def get_buyer_published_offers(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("buyer"))
+):
+    published_pools = db.query(models.Pool).filter(models.Pool.status == "published").all()
+    offers = []
+
+    for pool in published_pools:
+        winning_bid = db.query(models.Bid).filter(
+            models.Bid.pool_id == pool.pool_id,
+            models.Bid.status == "approved"
+        ).first()
+        if not winning_bid:
+            continue
+
+        my_resp = db.query(models.OfferResponse).filter(
+            models.OfferResponse.pool_id == pool.pool_id,
+            models.OfferResponse.buyer_id == current_user.user_id
+        ).first()
+
+        offers.append({
+            "pool_id": pool.pool_id,
+            "product_name": pool.product_name,
+            "base_price": pool.base_price,
+            "bid_id": winning_bid.bid_id,
+            "dealer_name": winning_bid.dealer_name,
+            "offered_price": winning_bid.offered_price,
+            "delivery_days": winning_bid.delivery_days,
+            "notes": winning_bid.notes,
+            "my_decision": my_resp.decision if my_resp else "pending"
+        })
+
+    return offers
+
+
+@app.post("/api/buyer/offers/{pool_id}/respond")
+def respond_to_published_offer(
+    pool_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("buyer"))
+):
+    decision = (payload or {}).get("decision", "").lower()
+    if decision not in ["accepted", "rejected"]:
+        raise HTTPException(status_code=400, detail="Decision must be 'accepted' or 'rejected'")
+
+    pool = db.query(models.Pool).filter(
+        models.Pool.pool_id == pool_id,
+        models.Pool.status == "published"
+    ).first()
+    if not pool:
+        raise HTTPException(status_code=404, detail="Published offer not found for this pool")
+
+    winning_bid = db.query(models.Bid).filter(
+        models.Bid.pool_id == pool_id,
+        models.Bid.status == "approved"
+    ).first()
+    if not winning_bid:
+        raise HTTPException(status_code=404, detail="Approved offer not found")
+
+    existing = db.query(models.OfferResponse).filter(
+        models.OfferResponse.pool_id == pool_id,
+        models.OfferResponse.buyer_id == current_user.user_id
+    ).first()
+
+    if existing:
+        existing.decision = decision
+    else:
+        db.add(models.OfferResponse(
+            pool_id=pool_id,
+            bid_id=winning_bid.bid_id,
+            buyer_id=current_user.user_id,
+            decision=decision
+        ))
+
+    db.commit()
+    return {
+        "message": f"Offer {decision} by buyer",
+        "pool_id": pool_id,
+        "bid_id": winning_bid.bid_id,
+        "buyer_id": current_user.user_id,
+        "decision": decision
     }
 
 
@@ -467,6 +533,8 @@ def get_joined_pools(
     return result
 
 
+# ---------------- CREATE BUYING POOL ----------------
+
 @app.post("/api/buyer/pools", status_code=201)
 def create_pool(
     pool_data: schemas.PoolCreate,
@@ -483,6 +551,7 @@ def create_pool(
             detail="Product not found"
         )
 
+    # Create the buying pool using the logged-in buyer
     new_pool = models.Pool(
         product_id=product.product_id,
         product_name=product.product_name,
@@ -507,6 +576,7 @@ def create_pool(
             detail="Could not create buying pool"
         )
 
+    # Automatically add creator as first member
     creator_membership = models.PoolMember(
         pool_id=new_pool.pool_id,
         user_id=current_user.user_id
@@ -537,6 +607,8 @@ def create_pool(
     }
 
 
+# ---------------- JOIN BUYING POOL ----------------
+
 @app.post("/api/buyer/pools/{pool_id}/join")
 def join_pool(
     pool_id: int,
@@ -565,6 +637,7 @@ def join_pool(
             detail="Pool is already full"
         )
 
+    # Prevent duplicate joining
     existing_member = db.query(models.PoolMember).filter(
         models.PoolMember.pool_id == pool_id,
         models.PoolMember.user_id == current_user.user_id
@@ -576,6 +649,7 @@ def join_pool(
             detail="Buyer has already joined this pool"
         )
 
+    # Add buyer and update count
     try:
         member = models.PoolMember(
             pool_id=pool_id,
@@ -603,7 +677,7 @@ def join_pool(
     }
 
 
-# ---------------- DEALER ----------------
+# ---------------- DEALER BID SUBMISSION ----------------
 
 @app.post("/api/dealer/bids", status_code=201)
 def submit_bid(
@@ -627,12 +701,14 @@ def submit_bid(
             detail="Bids can only be submitted for open pools"
         )
 
+    # Check minimum quantity
     if bid_data.min_qty > pool.target_qty:
         raise HTTPException(
             status_code=400,
             detail="Minimum quantity cannot exceed pool target"
         )
 
+    # Create bid using the logged-in dealer
     new_bid = models.Bid(
         pool_id=pool.pool_id,
         dealer_id=current_user.user_id,
@@ -661,12 +737,15 @@ def submit_bid(
     }
 
 
+# ---------------- DEALER BID RETRIEVAL ----------------
+
 @app.get("/api/dealer/bids", response_model=list[schemas.BidResponse])
 def get_dealer_bids(
     pool_id: int = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role("dealer"))
 ):
+    # Dealers can only view their own bids
     query = db.query(models.Bid).filter(
         models.Bid.dealer_id == current_user.user_id
     )
@@ -674,8 +753,12 @@ def get_dealer_bids(
     if pool_id is not None:
         query = query.filter(models.Bid.pool_id == pool_id)
 
-    return query.order_by(models.Bid.bid_id.desc()).all()
+    bids = query.order_by(models.Bid.bid_id.desc()).all()
 
+    return bids
+
+
+# ---------------- DEALER PRODUCTS ----------------
 
 @app.get("/api/dealer/products")
 def get_dealer_products(

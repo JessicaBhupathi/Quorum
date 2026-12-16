@@ -3,15 +3,8 @@ const STORAGE_KEYS = {
   AUTH: "quorum_current_user",
   TOKEN: "quorum_access_token",
   USER_OVERRIDES: "quorum_user_status_overrides",
-  EXTRA_POOLS: "quorum_admin_extra_pools",
-  BIDS: "quorum_admin_bids"
+  EXTRA_POOLS: "quorum_admin_extra_pools"
 };
-
-// Fallback sample bids until Member 2 adds GET /api/admin/bids
-const defaultBids = [
-  { id: 1, pool_id: 1, dealer_id: 2, dealer_name: "Metro Electronics", offered_price: 420, min_qty: 10, delivery_days: "3 Days", notes: "1-year brand warranty included", status: "pending" },
-  { id: 2, pool_id: 1, dealer_id: 3, dealer_name: "Apex Tech Distributors", offered_price: 400, min_qty: 15, delivery_days: "5 Days", notes: "Free bulk shipping", status: "pending" }
-];
 
 function getJSON(key, fallback) {
   const saved = localStorage.getItem(key);
@@ -28,6 +21,24 @@ function authHeaders(includeJson = false) {
   const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
   if (token) headers["Authorization"] = `Bearer ${token}`;
   return headers;
+}
+
+// Member 2 Discount Tier Helper (0% <5, 5% 5-9, 10% 10-19, 15% 20+)
+function getTierInfo(basePrice, joinedQty) {
+  let discountPct = 0;
+  let tierLabel = "Tier 0 (<5 buyers)";
+  if (joinedQty >= 20) {
+    discountPct = 15;
+    tierLabel = "Tier 3 (20+ buyers • 15%)";
+  } else if (joinedQty >= 10) {
+    discountPct = 10;
+    tierLabel = "Tier 2 (10–19 buyers • 10%)";
+  } else if (joinedQty >= 5) {
+    discountPct = 5;
+    tierLabel = "Tier 1 (5–9 buyers • 5%)";
+  }
+  const tierPrice = Math.round(basePrice * (1 - discountPct / 100));
+  return { discountPct, tierLabel, tierPrice };
 }
 
 // 1. Live FastAPI Login & Role Authentication (POST /api/auth/login)
@@ -76,7 +87,7 @@ function logoutUser() {
   window.location.href = "admin-login.html";
 }
 
-// 3. Fetch Buyers & Dealers from FastAPI (GET /api/admin/users with JWT Bearer token)
+// 3. Fetch Buyers & Dealers from FastAPI (GET /api/admin/users)
 async function fetchUsers() {
   const overrides = getJSON(STORAGE_KEYS.USER_OVERRIDES, {});
   try {
@@ -105,7 +116,7 @@ async function fetchUsers() {
   return [];
 }
 
-// 4. Verify or Reject Dealer (calls backend if available, persists locally)
+// 4. Verify or Reject Dealer
 async function updateDealerStatusAPI(dealerId, newStatus) {
   try {
     await fetch(`${API_BASE}/admin/dealers/${dealerId}/verify`, {
@@ -120,72 +131,60 @@ async function updateDealerStatusAPI(dealerId, newStatus) {
   setJSON(STORAGE_KEYS.USER_OVERRIDES, overrides);
 }
 
-// 5. Fetch Active Pools from FastAPI (GET /api/buyer/pools)
+// 5. Fetch All Pools from FastAPI (GET /api/admin/pools)
 async function fetchPools() {
   const extraPools = getJSON(STORAGE_KEYS.EXTRA_POOLS, []);
   let apiPools = [];
 
   try {
-    const res = await fetch(`${API_BASE}/buyer/pools`, {
+    const res = await fetch(`${API_BASE}/admin/pools`, {
       headers: authHeaders()
     });
     if (res.ok) {
       const rawPools = await res.json();
       apiPools = rawPools.map(p => {
         const id = p.pool_id ?? p.id;
-        const localOverride = extraPools.find(ep => ep.id === id);
+        const joined = p.current_buyers ?? p.joined_qty ?? 1;
+        const base = p.base_price ?? 0;
+        const tier = getTierInfo(base, joined);
         return {
           id,
           product_name: p.product_name || `Product #${p.product_id}`,
           category: p.category || "General",
           target_qty: p.target_buyers ?? p.target_qty ?? 10,
-          joined_qty: p.current_buyers ?? p.joined_qty ?? 1,
-          base_price: p.base_price ?? 0,
+          joined_qty: joined,
+          base_price: base,
+          final_price: p.final_price ?? tier.tierPrice,
+          discount_percentage: p.discount_percentage ?? tier.discountPct,
+          tier_label: tier.tierLabel,
           deadline: p.deadline ? String(p.deadline).split("T")[0] : "2027-01-01",
-          status: localOverride ? localOverride.status : (p.status || "open")
+          status: p.status || "open"
         };
       });
     }
   } catch (err) {
-    console.warn("GET /api/buyer/pools failed:", err);
+    console.warn("GET /api/admin/pools failed:", err);
   }
 
-  // Include admin-created pools that aren't in GET /api/buyer/pools yet
   const apiIds = new Set(apiPools.map(p => p.id));
   const customOnly = extraPools.filter(ep => !apiIds.has(ep.id));
   return [...apiPools, ...customOnly];
 }
 
-// 6. Create Pool (posts to FastAPI /api/buyer/pools if supported, and saves for Admin view)
+// 6. Create Pool
 async function createPoolAPI(poolData) {
-  const currentUser = getJSON(STORAGE_KEYS.AUTH, { id: 1 });
-  let createdId = Date.now() % 10000;
-
-  try {
-    const res = await fetch(`${API_BASE}/buyer/pools`, {
-      method: "POST",
-      headers: authHeaders(true),
-      body: JSON.stringify({
-        product_id: 1,
-        created_by: currentUser.id || 1,
-        target_qty: poolData.target_qty,
-        deadline: `${poolData.deadline}T00:00:00`
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.pool_id || data.id) createdId = data.pool_id || data.id;
-    }
-  } catch (_) {}
-
   const extraPools = getJSON(STORAGE_KEYS.EXTRA_POOLS, []);
+  const tier = getTierInfo(poolData.base_price, 1);
   const newPool = {
-    id: createdId,
+    id: Date.now() % 10000,
     product_name: poolData.product_name,
     category: poolData.category,
     target_qty: poolData.target_qty,
     joined_qty: 1,
     base_price: poolData.base_price,
+    final_price: tier.tierPrice,
+    discount_percentage: tier.discountPct,
+    tier_label: tier.tierLabel,
     deadline: poolData.deadline,
     status: "open"
   };
@@ -194,44 +193,57 @@ async function createPoolAPI(poolData) {
   return newPool;
 }
 
-// 7. Fetch Dealer Bids
+// 7. Fetch All Submitted Dealer Bids from FastAPI (GET /api/admin/bids)
 async function fetchBids() {
   try {
     const res = await fetch(`${API_BASE}/admin/bids`, {
       headers: authHeaders()
     });
-    if (res.ok) return await res.json();
-  } catch (_) {}
-
-  const saved = getJSON(STORAGE_KEYS.BIDS, null);
-  if (saved) return saved;
-  setJSON(STORAGE_KEYS.BIDS, defaultBids);
-  return defaultBids;
+    if (res.ok) {
+      const bids = await res.json();
+      return bids.map(b => ({
+        id: b.bid_id ?? b.id,
+        pool_id: b.pool_id,
+        dealer_id: b.dealer_id,
+        dealer_name: b.dealer_name,
+        offered_price: b.offered_price,
+        min_qty: b.min_qty,
+        delivery_days: typeof b.delivery_days === "number" ? `${b.delivery_days} Days` : b.delivery_days,
+        notes: b.notes || "",
+        status: b.status || "pending"
+      }));
+    }
+  } catch (err) {
+    console.warn("GET /api/admin/bids failed:", err);
+  }
+  return [];
 }
 
-// 8. Approve Winning Offer & Publish Pool
+// 8. Approve Winning Offer & Publish Pool to Buyers (PATCH /api/admin/bids/{bid_id}/approve)
 async function approveBidAPI(bidId, poolId, adminNote) {
-  try {
-    await fetch(`${API_BASE}/admin/bids/${bidId}/approve`, {
-      method: "PATCH",
-      headers: authHeaders(true),
-      body: JSON.stringify({ note: adminNote })
-    });
-  } catch (_) {}
-
-  const bids = getJSON(STORAGE_KEYS.BIDS, defaultBids).map(b => {
-    if (b.id === bidId) return { ...b, status: "approved", admin_note: adminNote };
-    if (b.pool_id === poolId && b.status === "pending") return { ...b, status: "rejected" };
-    return b;
+  const res = await fetch(`${API_BASE}/admin/bids/${bidId}/approve`, {
+    method: "PATCH",
+    headers: authHeaders(true),
+    body: JSON.stringify({ note: adminNote })
   });
-  setJSON(STORAGE_KEYS.BIDS, bids);
-
-  const extraPools = getJSON(STORAGE_KEYS.EXTRA_POOLS, []);
-  const idx = extraPools.findIndex(p => p.id === poolId);
-  if (idx >= 0) {
-    extraPools[idx].status = "published";
-  } else {
-    extraPools.push({ id: poolId, status: "published" });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || "Failed to approve and publish bid");
   }
-  setJSON(STORAGE_KEYS.EXTRA_POOLS, extraPools);
+  return await res.json();
+}
+
+// 9. Monitor Published Offers & Buyer Acceptance / Rejection (GET /api/admin/offers)
+async function fetchPublishedOffers() {
+  try {
+    const res = await fetch(`${API_BASE}/admin/offers`, {
+      headers: authHeaders()
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch (err) {
+    console.warn("GET /api/admin/offers failed:", err);
+  }
+  return [];
 }
