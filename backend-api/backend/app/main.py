@@ -1,7 +1,7 @@
-
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
+from sqlalchemy import inspect, text
 
 from backend.app.database import Base, engine, get_db, SessionLocal
 from backend.app import models, schemas
@@ -11,18 +11,61 @@ from backend.app.security import create_access_token
 from backend.app.dependencies import require_role
 from backend.app.routes.offer_routes import router as offer_router
 
-# Create database tables
+
+# ---------------- DATABASE SETUP AND MIGRATION ----------------
+
 Base.metadata.create_all(bind=engine)
+
+
+def run_database_migrations():
+    inspector = inspect(engine)
+
+    pool_columns = {
+        column["name"]
+        for column in inspector.get_columns("pools")
+    }
+
+    bid_columns = {
+        column["name"]
+        for column in inspector.get_columns("bids")
+    }
+
+    with engine.begin() as connection:
+        if "location" not in pool_columns:
+            connection.execute(
+                text("ALTER TABLE pools ADD COLUMN location VARCHAR(150)")
+            )
+
+        if "approved_final_price" not in bid_columns:
+            connection.execute(
+                text("ALTER TABLE bids ADD COLUMN approved_final_price FLOAT")
+            )
+
+        # Preserve the original price for bids that were already approved.
+        connection.execute(
+            text("""
+                UPDATE bids
+                SET approved_final_price = offered_price
+                WHERE status = 'approved'
+                AND approved_final_price IS NULL
+            """)
+        )
+
+
+run_database_migrations()
+
 
 app = FastAPI(
     title="Quorum Backend API",
     description="Backend server for the Quorum group buying platform",
     version="1.0.0"
 )
+
 app.include_router(offer_router)
 
 
-# Enable CORS for frontend modules
+# ---------------- CORS ----------------
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -196,6 +239,7 @@ def get_admin_pools(
             "product_id": pool.product_id,
             "product_name": pool.product_name,
             "category": pool.category,
+            "location": pool.location,
             "target_buyers": pool.target_qty,
             "current_buyers": pool.joined_qty,
             "base_price": pool.base_price,
@@ -290,9 +334,10 @@ def approve_bid(
     ).first()
 
     try:
+        # The dealer's tier price is the approved final price.
+        bid.approved_final_price = bid.offered_price
         bid.status = "approved"
 
-        # Reject other pending bids for the same pool
         other_bids = db.query(models.Bid).filter(
             models.Bid.pool_id == bid.pool_id,
             models.Bid.bid_id != bid_id,
@@ -302,7 +347,6 @@ def approve_bid(
         for other_bid in other_bids:
             other_bid.status = "rejected"
 
-        # Publish the pool after selecting its winning bid
         if pool:
             pool.status = "published"
 
@@ -319,6 +363,7 @@ def approve_bid(
     return {
         "message": "Bid approved successfully",
         "bid": schemas.BidResponse.model_validate(bid),
+        "approved_final_price": bid.approved_final_price,
         "pool_status": pool.status if pool else None
     }
 
@@ -364,9 +409,58 @@ def get_pools(
             "pool_id": pool.pool_id,
             "product_id": pool.product_id,
             "product_name": pool.product_name,
+            "category": pool.category,
+            "location": pool.location,
+            "deadline": pool.deadline,
             "target_buyers": pool.target_qty,
             "current_buyers": pool.joined_qty,
             "status": pool.status,
+            **price_details
+        })
+
+    return result
+
+
+@app.get("/api/buyer/joined-pools")
+def get_joined_pools(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("buyer"))
+):
+    joined_pools = db.query(
+        models.PoolMember,
+        models.Pool
+    ).join(
+        models.Pool,
+        models.PoolMember.pool_id == models.Pool.pool_id
+    ).filter(
+        models.PoolMember.user_id == current_user.user_id
+    ).order_by(
+        models.PoolMember.joined_at.desc()
+    ).all()
+
+    result = []
+
+    for member, pool in joined_pools:
+        price_details = calculate_final_price(
+            pool.base_price,
+            pool.joined_qty
+        )
+
+        result.append({
+            "pool_id": pool.pool_id,
+            "product_id": pool.product_id,
+            "product_name": pool.product_name,
+            "category": pool.category,
+            "location": pool.location,
+            "target_qty": pool.target_qty,
+            "joined_qty": pool.joined_qty,
+            "base_price": pool.base_price,
+            "deadline": pool.deadline,
+            "status": pool.status,
+            "joined_at": (
+                member.joined_at.isoformat()
+                if member.joined_at else None
+            ),
             **price_details
         })
 
@@ -393,6 +487,7 @@ def create_pool(
         product_id=product.product_id,
         product_name=product.product_name,
         category=product.category,
+        location=pool_data.location,
         created_by=current_user.user_id,
         target_qty=pool_data.target_qty,
         joined_qty=1,
@@ -433,9 +528,11 @@ def create_pool(
         "message": "Buying pool created successfully",
         "pool_id": new_pool.pool_id,
         "product_name": new_pool.product_name,
+        "location": new_pool.location,
         "target_qty": new_pool.target_qty,
         "joined_qty": new_pool.joined_qty,
         "base_price": new_pool.base_price,
+        "deadline": new_pool.deadline,
         "status": new_pool.status
     }
 

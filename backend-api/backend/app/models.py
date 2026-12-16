@@ -1,4 +1,3 @@
-
 from sqlalchemy import (
     Column, Integer, String, Float, ForeignKey,
     DateTime, Boolean, UniqueConstraint
@@ -50,12 +49,11 @@ class Pool(Base):
     __tablename__ = "pools"
 
     pool_id = Column(Integer, primary_key=True, index=True)
-
-    product_id = Column(
-        Integer, ForeignKey("products.product_id"), nullable=True
-    )
+    product_id = Column(Integer, ForeignKey("products.product_id"), nullable=True)
     product_name = Column(String(150), nullable=False)
     category = Column(String(100))
+
+    location = Column(String(150), nullable=True)
 
     created_by = Column(Integer, ForeignKey("users.user_id"), nullable=False)
     target_qty = Column(Integer, nullable=False)
@@ -101,7 +99,10 @@ class Bid(Base):
     pool_id = Column(Integer, ForeignKey("pools.pool_id"), nullable=False)
     dealer_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
     dealer_name = Column(String(150), nullable=False)
+
     offered_price = Column(Float, nullable=False)
+    approved_final_price = Column(Float, nullable=True)
+
     min_qty = Column(Integer, nullable=False)
     delivery_days = Column(Integer, nullable=False)
     notes = Column(String(500))

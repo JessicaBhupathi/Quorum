@@ -1,11 +1,8 @@
-
 from datetime import datetime
 from typing import Optional, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-
-# ---------------- USER SCHEMAS ----------------
 
 class UserRegister(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
@@ -32,8 +29,6 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-# ---------------- PRODUCT SCHEMAS ----------------
-
 class ProductResponse(BaseModel):
     product_id: int
     product_name: str
@@ -46,12 +41,11 @@ class ProductResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-# ---------------- POOL SCHEMAS ----------------
-
 class PoolCreate(BaseModel):
     product_id: int
     target_qty: int = Field(..., gt=0)
     deadline: datetime
+    location: Optional[str] = Field(default=None, max_length=150)
 
 
 class PoolResponse(BaseModel):
@@ -59,6 +53,7 @@ class PoolResponse(BaseModel):
     product_id: Optional[int] = None
     product_name: str
     category: Optional[str] = None
+    location: Optional[str] = None
     target_qty: int
     joined_qty: int
     base_price: float
@@ -71,8 +66,6 @@ class PoolResponse(BaseModel):
 class PoolJoin(BaseModel):
     pass
 
-
-# ---------------- BID SCHEMAS ----------------
 
 class BidCreate(BaseModel):
     pool_id: int
@@ -88,6 +81,7 @@ class BidResponse(BaseModel):
     dealer_id: int
     dealer_name: str
     offered_price: float
+    approved_final_price: Optional[float] = None
     min_qty: int
     delivery_days: int
     notes: Optional[str] = None
@@ -95,8 +89,6 @@ class BidResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-
-# ---------------- OFFER RESPONSE SCHEMAS ----------------
 
 class OfferDecision(BaseModel):
     response: Literal["accepted", "declined"]
@@ -113,8 +105,6 @@ class OfferResponseResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-# ---------------- VERIFICATION CODE SCHEMAS ----------------
-
 class VerificationCodeResponse(BaseModel):
     verification_id: int
     code: str
@@ -127,8 +117,6 @@ class VerificationCodeResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-
-# ---------------- REDEMPTION SCHEMAS ----------------
 
 class RedemptionResponse(BaseModel):
     redemption_id: int
