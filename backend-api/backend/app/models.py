@@ -120,3 +120,16 @@ class Redemption(Base):
     redeemed_at = Column(DateTime(timezone=True), nullable=True)
 
     pool = relationship("Pool", back_populates="redemptions")
+class OfferResponse(Base):
+    __tablename__ = "offer_responses"
+
+    response_id = Column(Integer, primary_key=True, index=True)
+    pool_id = Column(Integer, ForeignKey("pools.pool_id"), nullable=False)
+    bid_id = Column(Integer, ForeignKey("bids.bid_id"), nullable=False)
+    buyer_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    decision = Column(String(20), nullable=False)  # "accepted" or "rejected"
+    responded_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("pool_id", "buyer_id", name="unique_buyer_offer_response"),
+    )

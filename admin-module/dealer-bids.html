@@ -18,7 +18,7 @@
 
   <div class="main">
     <div class="header">
-      <h1>Compare Dealer Bids</h1>
+      <h1>Compare Dealer Bids & Price Tiers</h1>
       <select id="poolFilter" onchange="renderBids()" style="padding:10px; border-radius:6px; border:1px solid #cbd5e1;">
         <option value="all">All Pools</option>
       </select>
@@ -28,13 +28,13 @@
       <thead>
         <tr>
           <th>Bid ID</th>
-          <th>Pool</th>
+          <th>Pool & Active Tier</th>
           <th>Dealer Name</th>
-          <th>Offered Price / Unit</th>
+          <th>Base / Tier Target</th>
+          <th>Dealer Offer</th>
           <th>Savings vs Base</th>
-          <th>Min Qty</th>
-          <th>Delivery</th>
-          <th>Terms & Warranty</th>
+          <th>Min Qty & Delivery</th>
+          <th>Notes</th>
           <th>Status</th>
           <th>Action</th>
         </tr>
@@ -57,7 +57,7 @@
       allPools.forEach(p => {
         const opt = document.createElement('option');
         opt.value = p.id;
-        opt.textContent = `Pool #${p.id} — ${p.product_name}`;
+        opt.textContent = `Pool #${p.id} — ${p.product_name} (${p.joined_qty}/${p.target_qty} buyers)`;
         select.appendChild(opt);
       });
 
@@ -74,16 +74,28 @@
       const tbody = document.getElementById('bidsTableBody');
       tbody.innerHTML = '';
 
-      const filtered = selectedPool === 'all' ? allBids : allBids.filter(b => b.pool_id == selectedPool);
+      const filtered = selectedPool === 'all' ? [...allBids] : allBids.filter(b => b.pool_id == selectedPool);
 
-      // Sort lowest price first for easy comparison
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:24px; color:#64748b;">No dealer bids submitted yet. Submit a test bid via Swagger or Dealer Portal to compare offers.</td></tr>';
+        return;
+      }
+
+      // Sort lowest price first for direct tier comparison
       filtered.sort((a, b) => a.offered_price - b.offered_price);
 
       filtered.forEach((bid, index) => {
         const pool = allPools.find(p => p.id === bid.pool_id);
         const basePrice = pool ? pool.base_price : bid.offered_price;
+        const tierPrice = pool ? pool.final_price : basePrice;
+        const tierLabel = pool ? pool.tier_label : 'Tier 0 (0%)';
         const savingsPct = basePrice > 0 ? Math.round(((basePrice - bid.offered_price) / basePrice) * 100) : 0;
-        const bestTag = index === 0 && filtered.length > 1 ? ` <span class="badge verified">Best Price</span>` : '';
+        const beatsTier = bid.offered_price <= tierPrice;
+
+        const bestTag = index === 0 ? ` <span class="badge verified">Lowest Bid</span>` : '';
+        const tierBadge = beatsTier
+          ? `<span style="color:#16a34a; font-size:0.8rem; font-weight:600;">Beats Tier Price</span>`
+          : `<span style="color:#d97706; font-size:0.8rem;">Above Tier Price</span>`;
 
         const actionCell = bid.status === 'pending'
           ? `<a href="approve-offer.html?bidId=${bid.id}" class="btn btn-success">Select Offer</a>`
@@ -92,12 +104,21 @@
         tbody.innerHTML += `
           <tr>
             <td>#${bid.id}</td>
-            <td>Pool #${bid.pool_id}${pool ? ` (${pool.product_name})` : ''}</td>
+            <td>
+              <strong>Pool #${bid.pool_id}</strong>${pool ? ` — ${pool.product_name}` : ''}<br>
+              <small style="color:#475569;">${tierLabel}</small>
+            </td>
             <td><strong>${bid.dealer_name}</strong>${bestTag}</td>
-            <td style="color:#16a34a; font-weight:700;">₹${Number(bid.offered_price).toLocaleString()}</td>
+            <td>
+              Base: ₹${Number(basePrice).toLocaleString()}<br>
+              <small style="color:#2563eb; font-weight:600;">Tier: ₹${Number(tierPrice).toLocaleString()}</small>
+            </td>
+            <td>
+              <span style="color:#16a34a; font-weight:700; font-size:1.05rem;">₹${Number(bid.offered_price).toLocaleString()}</span><br>
+              ${tierBadge}
+            </td>
             <td><strong>${savingsPct}% OFF</strong></td>
-            <td>${bid.min_qty} units</td>
-            <td>${bid.delivery_days}</td>
+            <td>Min ${bid.min_qty} units<br><small>${bid.delivery_days}</small></td>
             <td>${bid.notes || '—'}</td>
             <td><span class="badge ${bid.status}">${bid.status.toUpperCase()}</span></td>
             <td>${actionCell}</td>
