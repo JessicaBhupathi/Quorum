@@ -36,7 +36,7 @@ class ProductResponse(BaseModel):
     category: Optional[str] = None
     original_price: float
     stock: int
-    dealer_id: int
+    dealer_id: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
 

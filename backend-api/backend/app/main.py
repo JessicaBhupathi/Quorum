@@ -562,7 +562,7 @@ def create_pool(
         joined_qty=1,
         base_price=product.original_price,
         deadline=pool_data.deadline,
-        status="open"
+        status="full" if pool_data.target_qty <= 1 else "open"
     )
 
     try:
@@ -658,6 +658,10 @@ def join_pool(
 
         db.add(member)
         pool.joined_qty += 1
+
+        if pool.joined_qty >= pool.target_qty:
+            pool.status = "full"
+
         db.commit()
         db.refresh(pool)
 
@@ -695,10 +699,10 @@ def submit_bid(
             detail="Pool not found"
         )
 
-    if pool.status != "open":
+    if pool.status not in ("open", "full"):
         raise HTTPException(
             status_code=400,
-            detail="Bids can only be submitted for open pools"
+            detail="Bids can only be submitted for open or full pools"
         )
 
     # Check minimum quantity
@@ -765,7 +769,9 @@ def get_dealer_products(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role("dealer"))
 ):
-    products = db.query(models.Product).all()
+    products = db.query(models.Product).filter(
+        models.Product.dealer_id == current_user.user_id
+    ).all()
 
     return [
         {

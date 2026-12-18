@@ -39,8 +39,7 @@ class Product(Base):
     category = Column(String(100))
     original_price = Column(Float, nullable=False)
     stock = Column(Integer, default=0)
-    dealer_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
-
+    dealer_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
     dealer = relationship("User", back_populates="products")
     pools = relationship("Pool", back_populates="product")
 
