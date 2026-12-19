@@ -4,3 +4,5 @@ sqlalchemy
 passlib
 python-jose[cryptography]
 qrcode[pil]
+razorpay
+psycopg[binary]

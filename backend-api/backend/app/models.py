@@ -175,3 +175,33 @@ class Redemption(Base):
     redeemed_at = Column(DateTime(timezone=True), nullable=True)
 
     pool = relationship("Pool", back_populates="redemptions")
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+
+    payment_id = Column(Integer, primary_key=True, index=True)
+
+    buyer_id = Column(
+        Integer, ForeignKey("users.user_id"), nullable=False, index=True
+    )
+    pool_id = Column(
+        Integer, ForeignKey("pools.pool_id"), nullable=False, index=True
+    )
+
+    # Amount is stored in paise: ₹100 = 10000 paise.
+    amount_paise = Column(Integer, nullable=False)
+    currency = Column(String(10), nullable=False, default="INR")
+
+    # Razorpay references
+    razorpay_order_id = Column(String(100), unique=True, nullable=False)
+    razorpay_payment_id = Column(String(100), unique=True, nullable=True)
+    razorpay_refund_id = Column(String(100), unique=True, nullable=True)
+
+    # created, paid, failed, refund_pending, refunded
+    status = Column(String(30), nullable=False, default="created")
+    refund_status = Column(String(30), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+    refunded_at = Column(DateTime(timezone=True), nullable=True)

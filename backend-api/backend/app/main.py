@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import inspect, text
+from datetime import datetime, timezone
 
 from backend.app.database import Base, engine, get_db, SessionLocal
 from backend.app import models, schemas
@@ -10,7 +11,14 @@ from backend.app.services.price_service import calculate_final_price
 from backend.app.security import create_access_token
 from backend.app.dependencies import get_current_user, require_role
 from backend.app.routes.offer_routes import router as offer_router
+from backend.app.routes.payment_routes import router as payment_router
 
+def to_utc(value):
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 # ---------------- DATABASE SETUP AND MIGRATION ----------------
 
@@ -62,6 +70,7 @@ app = FastAPI(
 )
 
 app.include_router(offer_router)
+app.include_router(payment_router)
 
 
 # ---------------- CORS ----------------
@@ -204,6 +213,41 @@ def get_users(
         for user in users
     ]
 
+@app.patch("/api/admin/dealers/{dealer_id}/verify")
+def update_dealer_status(
+    dealer_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("admin"))
+):
+    new_status = payload.get("status")
+
+    if new_status not in ("verified", "rejected"):
+        raise HTTPException(
+            status_code=400,
+            detail="Status must be 'verified' or 'rejected'"
+        )
+
+    dealer = db.query(models.User).filter(
+        models.User.user_id == dealer_id,
+        models.User.role == "dealer"
+    ).first()
+
+    if not dealer:
+        raise HTTPException(
+            status_code=404,
+            detail="Dealer not found"
+        )
+
+    dealer.status = new_status
+    db.commit()
+    db.refresh(dealer)
+
+    return {
+        "message": f"Dealer {new_status} successfully",
+        "dealer_id": dealer.user_id,
+        "status": dealer.status
+    }
 
 @app.get("/api/admin/pools")
 def get_admin_pools(
@@ -236,23 +280,38 @@ def get_all_admin_bids(
     current_user: models.User = Depends(require_role("admin"))
 ):
     query = db.query(models.Bid)
+
     if pool_id is not None:
         query = query.filter(models.Bid.pool_id == pool_id)
+
     bids = query.order_by(models.Bid.bid_id.desc()).all()
-    return [
-        {
-            "bid_id": b.bid_id,
-            "pool_id": b.pool_id,
-            "dealer_id": b.dealer_id,
-            "dealer_name": b.dealer_name,
-            "offered_price": b.offered_price,
-            "min_qty": b.min_qty,
-            "delivery_days": b.delivery_days,
-            "notes": b.notes,
-            "status": b.status
-        }
-        for b in bids
-    ]
+    visible_bids = []
+
+    now = datetime.now(timezone.utc)
+
+    for bid in bids:
+        pool = db.query(models.Pool).filter(
+            models.Pool.pool_id == bid.pool_id
+        ).first()
+
+        deadline = to_utc(pool.deadline) if pool else None
+
+        if deadline is None or now < deadline:
+            continue
+
+        visible_bids.append({
+            "bid_id": bid.bid_id,
+            "pool_id": bid.pool_id,
+            "dealer_id": bid.dealer_id,
+            "dealer_name": bid.dealer_name,
+            "offered_price": bid.offered_price,
+            "min_qty": bid.min_qty,
+            "delivery_days": bid.delivery_days,
+            "notes": bid.notes,
+            "status": bid.status
+        })
+
+    return visible_bids
 
 
 @app.patch("/api/admin/bids/{bid_id}/approve")
@@ -262,40 +321,78 @@ def approve_dealer_bid(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role("admin"))
 ):
-    winning_bid = db.query(models.Bid).filter(models.Bid.bid_id == bid_id).first()
-    if not winning_bid:
+    requested_bid = db.query(models.Bid).filter(
+        models.Bid.bid_id == bid_id
+    ).first()
+
+    if not requested_bid:
         raise HTTPException(status_code=404, detail="Bid not found")
 
-    pool = db.query(models.Pool).filter(models.Pool.pool_id == winning_bid.pool_id).first()
+    pool = db.query(models.Pool).filter(
+        models.Pool.pool_id == requested_bid.pool_id
+    ).first()
+
     if not pool:
         raise HTTPException(status_code=404, detail="Pool not found")
 
-    admin_note = (payload or {}).get("note", "").strip()
-    if admin_note:
-        existing_notes = winning_bid.notes or ""
-        winning_bid.notes = f"{existing_notes} | Admin Note: {admin_note}".strip(" |")
+    deadline = to_utc(pool.deadline)
+
+    if deadline is None or datetime.now(timezone.utc) < deadline:
+        raise HTTPException(
+            status_code=400,
+            detail="Bids cannot be revealed or approved before the deadline"
+        )
+
+    if pool.status == "published":
+        raise HTTPException(
+            status_code=400,
+            detail="A winning bid has already been published"
+        )
+
+    valid_bids = db.query(models.Bid).filter(
+        models.Bid.pool_id == pool.pool_id,
+        models.Bid.status == "pending",
+        models.Bid.min_qty <= pool.target_qty
+    ).order_by(
+        models.Bid.offered_price.asc(),
+        models.Bid.delivery_days.asc(),
+        models.Bid.bid_id.asc()
+    ).all()
+
+    if not valid_bids:
+        raise HTTPException(
+            status_code=404,
+            detail="No valid pending bids available"
+        )
+
+    winning_bid = valid_bids[0]
+
+    if requested_bid.bid_id != winning_bid.bid_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Only the lowest valid pending bid can be approved"
+        )
 
     try:
         winning_bid.approved_final_price = winning_bid.offered_price
         winning_bid.status = "approved"
         pool.status = "published"
 
-        other_bids = db.query(models.Bid).filter(
-            models.Bid.pool_id == pool.pool_id,
-            models.Bid.bid_id != bid_id,
-            models.Bid.status == "pending"
-        ).all()
-        for b in other_bids:
-            b.status = "rejected"
+        for bid in valid_bids[1:]:
+            bid.status = "rejected"
 
         db.commit()
         db.refresh(winning_bid)
+
     except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Could not approve bid")
+        raise HTTPException(
+            status_code=500,
+            detail="Could not approve winning bid"
+        )
 
     return {
-        "message": "Winning offer approved and published to buyers",
+        "message": "Lowest valid bid approved and published",
         "bid_id": winning_bid.bid_id,
         "pool_id": pool.pool_id,
         "pool_status": pool.status,
@@ -541,17 +638,21 @@ def create_pool(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role("buyer"))
 ):
+    deadline = to_utc(pool_data.deadline)
+
+    if deadline <= datetime.now(timezone.utc):
+        raise HTTPException(
+            status_code=400,
+            detail="Pool deadline must be in the future"
+        )
+
     product = db.query(models.Product).filter(
         models.Product.product_id == pool_data.product_id
     ).first()
 
     if not product:
-        raise HTTPException(
-            status_code=404,
-            detail="Product not found"
-        )
+        raise HTTPException(status_code=404, detail="Product not found")
 
-    # Create the buying pool using the logged-in buyer
     new_pool = models.Pool(
         product_id=product.product_id,
         product_name=product.product_name,
@@ -561,37 +662,27 @@ def create_pool(
         target_qty=pool_data.target_qty,
         joined_qty=1,
         base_price=product.original_price,
-        deadline=pool_data.deadline,
+        deadline=deadline,
         status="full" if pool_data.target_qty <= 1 else "open"
     )
 
     try:
         db.add(new_pool)
+        db.flush()
+
+        creator_membership = models.PoolMember(
+            pool_id=new_pool.pool_id,
+            user_id=current_user.user_id
+        )
+        db.add(creator_membership)
         db.commit()
         db.refresh(new_pool)
+
     except Exception:
         db.rollback()
         raise HTTPException(
             status_code=500,
             detail="Could not create buying pool"
-        )
-
-    # Automatically add creator as first member
-    creator_membership = models.PoolMember(
-        pool_id=new_pool.pool_id,
-        user_id=current_user.user_id
-    )
-
-    try:
-        db.add(creator_membership)
-        db.commit()
-    except Exception:
-        db.rollback()
-        db.delete(new_pool)
-        db.commit()
-        raise HTTPException(
-            status_code=500,
-            detail="Could not add creator to the pool"
         )
 
     return {
@@ -694,25 +785,43 @@ def submit_bid(
     ).first()
 
     if not pool:
+        raise HTTPException(status_code=404, detail="Pool not found")
+    if pool.deadline is None:
         raise HTTPException(
-            status_code=404,
-            detail="Pool not found"
+            status_code=400,
+            detail="This pool has no bidding deadline"
+        )
+
+    deadline = pool.deadline
+    if deadline.tzinfo is None:
+        deadline = deadline.replace(tzinfo=timezone.utc)
+
+    if datetime.now(timezone.utc) >= deadline:
+        raise HTTPException(
+            status_code=400,
+            detail="Bidding deadline has passed"
         )
 
     if pool.status not in ("open", "full"):
         raise HTTPException(
             status_code=400,
-            detail="Bids can only be submitted for open or full pools"
+            detail="Bids cannot be submitted for this pool"
         )
 
-    # Check minimum quantity
+    deadline = to_utc(pool.deadline)
+
+    if deadline is None or datetime.now(timezone.utc) >= deadline:
+        raise HTTPException(
+            status_code=400,
+            detail="Bid submission deadline has passed"
+        )
+
     if bid_data.min_qty > pool.target_qty:
         raise HTTPException(
             status_code=400,
             detail="Minimum quantity cannot exceed pool target"
         )
 
-    # Create bid using the logged-in dealer
     new_bid = models.Bid(
         pool_id=pool.pool_id,
         dealer_id=current_user.user_id,
