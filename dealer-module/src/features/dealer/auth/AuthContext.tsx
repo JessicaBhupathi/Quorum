@@ -18,7 +18,7 @@ interface AuthValue {
   /** False until the saved session (if any) has been checked with the server. */
   ready: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  register: (input: RegisterInput) => Promise<void>;
+  register: (input: RegisterInput, document?: File) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -27,6 +27,7 @@ const AuthContext = createContext<AuthValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [dealer, setDealer] = useState<Dealer | null>(null);
   const [ready, setReady] = useState(false);
+  const [pendingRegistration, setPendingRegistration] = useState<Dealer | null>(null);
 
   // Restore the session from the server (httpOnly cookie) or the mock's saved session.
   useEffect(() => {
@@ -71,10 +72,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       dealer,
       ready,
       signIn: async (email, password) => setDealer(await api.login(email, password)),
-      register: async (input) => setDealer(await api.register(input)),
+      register: async (input, document) => {
+        const created = pendingRegistration ?? await api.register(input);
+        setPendingRegistration(created);
+        if (document) await api.uploadDocument(document);
+        setDealer(created);
+        setPendingRegistration(null);
+      },
       signOut,
     }),
-    [dealer, ready, signOut],
+    [dealer, ready, pendingRegistration, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -41,7 +41,7 @@ export function LoginPage() {
         <Field id="login-password" label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         <button className="d-btn d-btn--block" type="submit" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button>
       </form>
-      <p className="d-switch">New to BulkBuy? <Link to={paths.register}>Register your business</Link></p>
+      <p className="d-switch">New to Quorum? <Link to={paths.register}>Register your business</Link></p>
     </AuthShell>
   );
 }

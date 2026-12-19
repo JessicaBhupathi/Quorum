@@ -14,7 +14,7 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
  *   VITE_API_MODE=mock (default)  browser sample data, no server needed
  *   VITE_API_MODE=http            the real REST backend at VITE_API_BASE_URL (default /api/v1)
  */
-export const API_MODE: 'mock' | 'http' = import.meta.env.VITE_API_MODE === 'http' ? 'http' : 'mock';
+export const API_MODE: 'mock' | 'http' = import.meta.env.MODE === 'test' ? 'mock' : import.meta.env.VITE_API_MODE === 'http' ? 'http' : 'mock';
 
 export const api: DealerApi =
   API_MODE === 'http'

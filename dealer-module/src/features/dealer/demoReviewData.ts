@@ -1,0 +1,105 @@
+import type { Pool } from './types';
+
+const hoursFromNow = (hours: number) =>
+  new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+
+/** Temporary frontend-only review data. Remove this file when live data is ready. */
+export const DEMO_REVIEW_POOLS: Pool[] = [
+  {
+    id: 'demo-review-ac-blr',
+    title: '1.5 Ton Inverter Split AC',
+    category: 'Appliance',
+    brand: 'Voltas',
+    city: 'Bengaluru',
+    standardPrice: 60000,
+    deposit: 1000,
+    memberCount: 14,
+    minBuyers: 5,
+    maxBuyers: 20,
+    closesAt: hoursFromNow(30),
+    status: 'open',
+  },
+  {
+    id: 'demo-review-car-hyd',
+    title: 'Compact SUV Bulk Purchase',
+    category: 'Car',
+    brand: 'Hyundai',
+    city: 'Hyderabad',
+    standardPrice: 950000,
+    deposit: 5000,
+    memberCount: 9,
+    minBuyers: 5,
+    maxBuyers: 20,
+    closesAt: hoursFromNow(96),
+    status: 'open',
+  },
+  {
+    id: 'demo-review-bike-blr',
+    title: 'Commuter Motorcycle Group',
+    category: 'Two-wheeler',
+    brand: 'Honda',
+    city: 'Bengaluru',
+    standardPrice: 95000,
+    deposit: 1000,
+    memberCount: 17,
+    minBuyers: 5,
+    maxBuyers: 20,
+    closesAt: hoursFromNow(54),
+    status: 'bidding',
+  },
+  {
+    id: 'demo-review-sofa-chn',
+    title: 'Premium Sofa Set Collection',
+    category: 'Furniture',
+    brand: 'Any brand',
+    city: 'Chennai',
+    standardPrice: 45000,
+    deposit: 500,
+    memberCount: 6,
+    minBuyers: 5,
+    maxBuyers: 20,
+    closesAt: hoursFromNow(120),
+    status: 'open',
+  },
+  {
+    id: 'demo-review-fridge-hyd',
+    title: 'Double Door Refrigerator',
+    category: 'Appliance',
+    brand: 'Samsung',
+    city: 'Hyderabad',
+    standardPrice: 38000,
+    deposit: 500,
+    memberCount: 11,
+    minBuyers: 5,
+    maxBuyers: 20,
+    closesAt: hoursFromNow(72),
+    status: 'open',
+  },
+  {
+    id: 'demo-review-scooter-pune',
+    title: 'Electric Scooter Group',
+    category: 'Two-wheeler',
+    brand: 'TVS',
+    city: 'Pune',
+    standardPrice: 120000,
+    deposit: 1000,
+    memberCount: 19,
+    minBuyers: 5,
+    maxBuyers: 20,
+    closesAt: hoursFromNow(18),
+    status: 'bidding',
+  },
+];
+
+export const DEMO_REVIEW_STATS = {
+  pendingBids: 4,
+  approvedBids: 7,
+  rejectedBids: 3,
+};
+
+export const DEMO_REVIEW_TIERS = [
+  { buyers: 5, value: 225000 },
+  { buyers: 10, value: 450000 },
+  { buyers: 15, value: 675000 },
+  { buyers: 20, value: 900000 },
+];

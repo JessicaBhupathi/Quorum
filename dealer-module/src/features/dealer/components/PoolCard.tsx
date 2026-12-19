@@ -7,7 +7,7 @@ import { ProgressBar } from './ProgressBar';
 import { BidStatusBadge } from './StatusBadge';
 
 /** A pool as a dealer sees it: category, city and buyer count only. No buyer names or contact details. */
-export function PoolCard({ pool, bid }: { pool: Pool; bid?: Bid }) {
+export function PoolCard({ pool, bid, demoOnly = false }: { pool: Pool; bid?: Bid; demoOnly?: boolean }) {
   return (
     <article className="d-card d-pool" aria-labelledby={`pool-${pool.id}`}>
       <div className="d-pool__top">
@@ -36,11 +36,17 @@ export function PoolCard({ pool, bid }: { pool: Pool; bid?: Bid }) {
         </div>
       </dl>
       <div className="d-pool__foot">
-        {bid ? <BidStatusBadge status={bid.status} /> : <span className="d-muted">No bid from you yet</span>}
-        <Link className={bid ? 'd-btn d-btn--ghost' : 'd-btn'} to={paths.pool(pool.id)}>
-          {bid ? 'View your bid' : 'Place a bid'}
-          <span className="d-sr"> on {pool.title}</span>
-        </Link>
+        {demoOnly ? (
+          <span className="d-demo-pool-note">Demo preview ? bidding disabled</span>
+        ) : (
+          <>
+            {bid ? <BidStatusBadge status={bid.status} /> : <span className="d-muted">No bid from you yet</span>}
+            <Link className={bid ? 'd-btn d-btn--ghost' : 'd-btn'} to={paths.pool(pool.id)}>
+              {bid ? 'View your bid' : 'Place a bid'}
+              <span className="d-sr"> on {pool.title}</span>
+            </Link>
+          </>
+        )}
       </div>
     </article>
   );

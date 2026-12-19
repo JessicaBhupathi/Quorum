@@ -53,7 +53,7 @@ export function OfferPage() {
         </p>
       )}
       {offer.status === 'expired' && (
-        <p className="d-alert" role="alert">This offer expired on {formatDateTime(offer.validUntil)} and can no longer be processed. Ask the buyer to contact BulkBuy support.</p>
+        <p className="d-alert" role="alert">This offer expired on {formatDateTime(offer.validUntil)} and can no longer be processed. Ask the buyer to contact Quorum support.</p>
       )}
       {offer.status === 'used' && (
         <p className="d-notice" role="status">

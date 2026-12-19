@@ -5,6 +5,7 @@ import {
   type Bid,
   type BidWithPool,
   type Dealer,
+  type DealerDocument,
   type DealerApi,
   type Pool,
   type PoolFilter,
@@ -139,11 +140,34 @@ export const mockAdmin = {
 };
 
 export const mockApi: DealerApi = {
+  async uploadDocument(file: File): Promise<DealerDocument> {
+    await pause();
+    await requireDealer();
+
+    const extension = file.name.toLowerCase().split('.').pop();
+    const allowed = ['pdf', 'jpg', 'jpeg', 'png'];
+    if (!extension || !allowed.includes(extension)) {
+      throw new ApiError('invalid_input', 'Upload a PDF, JPG or PNG document.');
+    }
+    if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+      throw new ApiError('invalid_input', 'The document must be non-empty and 5 MB or smaller.');
+    }
+
+    return {
+      documentId: Date.now(),
+      filename: file.name,
+      fileSize: file.size,
+      contentType: file.type || 'application/octet-stream',
+      status: 'pending',
+      uploadedAt: new Date().toISOString(),
+    };
+  },
+
   async register(input: RegisterInput): Promise<Dealer> {
     await pause();
     const db = await loadDb();
     if (!db.settings.registrationEnabled) {
-      throw new ApiError('registration_disabled', 'Dealer registration is closed. Ask a BulkBuy admin to enable it.');
+      throw new ApiError('registration_disabled', 'Dealer registration is closed. Ask a Quorum admin to enable it.');
     }
     const invalid = validateRegister({ ...input, confirmPassword: input.password });
     if (Object.keys(invalid).length > 0) {

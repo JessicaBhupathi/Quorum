@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../api';
 import { useDealer } from '../auth/AuthContext';
 import { PoolCard } from '../components/PoolCard';
+import { DEMO_REVIEW_POOLS } from '../demoReviewData';
 import { useAsync } from '../lib/useAsync';
 import { CITIES, POOL_CATEGORIES, type PoolCategory } from '../types';
 
@@ -19,13 +20,26 @@ export function PoolsPage() {
   );
   const bids = useAsync(() => api.listMyBids(dealer.id), [dealer.id]);
 
-  const bidByPool = useMemo(() => new Map((bids.data ?? []).map((b) => [b.poolId, b])), [bids.data]);
+  const showingDemoPools =
+    !pools.loading && !pools.error && (pools.data?.length ?? 0) === 0;
+
+  const bidByPool = useMemo(
+    () => new Map((bids.data ?? []).map((b) => [b.poolId, b])),
+    [bids.data],
+  );
+
   const sorted = useMemo(() => {
-    const list = [...(pools.data ?? [])];
+    const list = pools.data?.length
+      ? [...pools.data]
+      : DEMO_REVIEW_POOLS.filter((pool) =>
+          (!category || pool.category === category) &&
+          (!city || pool.city === city)
+        );
+
     return sort === 'closing'
       ? list.sort((a, b) => a.closesAt.localeCompare(b.closesAt))
       : list.sort((a, b) => b.memberCount - a.memberCount);
-  }, [pools.data, sort]);
+  }, [pools.data, sort, category, city]);
 
   return (
     <>
@@ -62,14 +76,29 @@ export function PoolsPage() {
           {pools.error} <button className="d-link" type="button" onClick={pools.reload}>Try again</button>
         </p>
       )}
+
       {!pools.loading && !pools.error && (
         <>
-          <p className="d-count" role="status">{sorted.length} {sorted.length === 1 ? 'pool' : 'pools'} open for bids</p>
+          {showingDemoPools && (
+            <p className="d-demo-banner" role="note">
+              Temporary demo preview ? these pools are illustrative only. Live pools will appear here when available.
+            </p>
+          )}
+          <p className="d-count" role="status">
+            {sorted.length} {sorted.length === 1 ? 'pool' : 'pools'} {showingDemoPools ? 'in demo preview' : 'open for bids'}
+          </p>
           {sorted.length === 0 ? (
             <p className="d-empty">No pools match these filters. Clear a filter to see more.</p>
           ) : (
             <div className="d-grid-cards">
-              {sorted.map((p) => <PoolCard key={p.id} pool={p} bid={bidByPool.get(p.id)} />)}
+              {sorted.map((p) => (
+                <PoolCard
+                  key={p.id}
+                  pool={p}
+                  bid={showingDemoPools ? undefined : bidByPool.get(p.id)}
+                  demoOnly={showingDemoPools}
+                />
+              ))}
             </div>
           )}
         </>

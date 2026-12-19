@@ -26,8 +26,14 @@ export function validateRegister(v: RegisterValues): RegisterErrors {
   if (!v.city) e.city = 'Choose the city you sell in.';
   if (!GSTIN.test(v.gstin.trim().toUpperCase()))
     e.gstin = 'Enter a valid 15-character GSTIN, for example 29ABCDE1234F1Z5.';
-  if (v.password.length < 8 || !/[A-Za-z]/.test(v.password) || !/[0-9]/.test(v.password))
-    e.password = 'Use at least 8 characters with a letter and a number.';
+  if (
+    v.password.length < 8 ||
+    v.password.length > 128 ||
+    new TextEncoder().encode(v.password).length > 72 ||
+    !/[A-Za-z]/.test(v.password) ||
+    !/[0-9]/.test(v.password)
+  )
+    e.password = 'Password must be 8-128 characters, include a letter and a number, and use no more than 72 UTF-8 bytes.';
   if (v.confirmPassword !== v.password) e.confirmPassword = 'Passwords do not match.';
   return e;
 }

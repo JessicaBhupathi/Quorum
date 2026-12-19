@@ -43,7 +43,7 @@ export function VerifyPage() {
     <>
       <h1>Verify a buyer</h1>
       <p className="d-muted">
-        The buyer shows a one-time deal code in their BulkBuy app. Scan the QR code or type the code to see their approved offer.
+        The buyer shows a one-time deal code in their Quorum app. Scan the QR code or type the code to see their approved offer.
         Buyer contact details stay private.
       </p>
 

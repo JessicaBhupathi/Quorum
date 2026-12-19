@@ -1,3 +1,4 @@
+
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -16,10 +17,13 @@ function renderAt(path: string) {
     </MemoryRouter>,
   );
 }
+
 function signedInAs(id: string) {
   localStorage.setItem('bulkbuy.dealer.session', JSON.stringify(id));
 }
-const heading = (name: string | RegExp, level = 1) => screen.findByRole('heading', { name, level });
+
+const heading = (name: string | RegExp, level = 1) =>
+  screen.findByRole('heading', { name, level });
 
 describe('login', () => {
   it('shows the sign-in form and sends signed-out visitors there', async () => {
@@ -28,6 +32,7 @@ describe('login', () => {
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
   });
+
   it('rejects empty and wrong credentials with a clear message', async () => {
     const user = userEvent.setup();
     renderAt('/dealer/login');
@@ -38,6 +43,7 @@ describe('login', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.');
   });
+
   it('signs in with entered credentials and does not show demo account shortcuts', async () => {
     const user = userEvent.setup();
     renderAt('/dealer/login');
@@ -48,11 +54,23 @@ describe('login', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await heading('Welcome back, Anitha Rao')).toBeInTheDocument();
   });
+
   it('signs out and returns to the login page', async () => {
     const user = userEvent.setup();
     signedInAs('dealer-b');
     renderAt('/dealer/dashboard');
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    const profileButton = await screen.findByRole('button', {
+      name: /Bengaluru Cool Home Appliances/,
+    });
+
+    await user.click(profileButton);
+
+    expect(profileButton).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+
     expect(await heading('Sign in to your dealer account')).toBeInTheDocument();
     expect(localStorage.getItem('bulkbuy.dealer.session')).toBeNull();
   });
@@ -70,6 +88,7 @@ describe('registration', () => {
     expect(screen.getByText(/valid 15-character GSTIN/)).toBeInTheDocument();
     expect(screen.getByLabelText('Business or showroom name')).toHaveAttribute('aria-invalid', 'true');
   });
+
   it('creates an account, signs in and explains the pending verification', async () => {
     const user = userEvent.setup();
     renderAt('/dealer/register');
@@ -85,6 +104,7 @@ describe('registration', () => {
     expect(await heading('Welcome back, Neha Rao')).toBeInTheDocument();
     expect(screen.getByText(/waiting for admin verification/)).toBeInTheDocument();
   });
+
   it('tells the user when the email is already registered', async () => {
     const user = userEvent.setup();
     renderAt('/dealer/register');
@@ -135,6 +155,7 @@ describe('available pools', () => {
     expect(within(scooter).getByText('Pending')).toBeInTheDocument();
     expect(within(scooter).getByRole('link', { name: /View your bid/ })).toBeInTheDocument();
   });
+
   it('filters by city and category and explains an empty result', async () => {
     const user = userEvent.setup();
     signedInAs('dealer-b');
@@ -148,6 +169,7 @@ describe('available pools', () => {
     await user.selectOptions(screen.getByLabelText('Product category'), 'Furniture');
     expect(await screen.findByText(/No pools match these filters/)).toBeInTheDocument();
   });
+
   it('sorts by most buyers', async () => {
     const user = userEvent.setup();
     signedInAs('dealer-b');
@@ -155,7 +177,7 @@ describe('available pools', () => {
     await screen.findAllByRole('article');
     await user.selectOptions(screen.getByLabelText('Sort by'), 'buyers');
     const first = screen.getAllByRole('article')[0];
-    expect(within(first).getByText(/19/)).toBeInTheDocument(); // electric scooters, 19 buyers
+    expect(within(first).getByText(/19/)).toBeInTheDocument();
   });
 });
 
@@ -168,9 +190,12 @@ describe('submit bid', () => {
     expect(within(summary).getByText('Bengaluru')).toBeInTheDocument();
     expect(within(summary).getByText('\u20B960,000')).toBeInTheDocument();
     expect(summary).toHaveTextContent('14 of 20 buyers joined');
-    for (const n of [5, 10, 15, 20]) expect(screen.getByLabelText(new RegExp(`Price for ${n} buyers`))).toBeInTheDocument();
+    for (const n of [5, 10, 15, 20]) {
+      expect(screen.getByLabelText(new RegExp(`Price for ${n} buyers`))).toBeInTheDocument();
+    }
     expect(screen.getByText(/never buyer|names and phone numbers are shared only after/i)).toBeInTheDocument();
   });
+
   it('blocks an empty submit and shows what to fix', async () => {
     const user = userEvent.setup();
     signedInAs('dealer-b');
@@ -183,6 +208,7 @@ describe('submit bid', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Fix the highlighted items');
     expect(screen.queryByRole('heading', { name: 'Review your sealed bid' })).not.toBeInTheDocument();
   });
+
   it('rejects a price that rises with more buyers and shows the discount for valid ones', async () => {
     const user = userEvent.setup();
     signedInAs('dealer-b');
@@ -193,6 +219,7 @@ describe('submit bid', () => {
     expect(screen.getByText(/Must be .*51,000 or lower/)).toBeInTheDocument();
     expect(screen.getByText('15% below standard')).toBeInTheDocument();
   });
+
   it('reviews, sends the sealed bid and shows it on My bids', async () => {
     const user = userEvent.setup();
     signedInAs('dealer-b');
@@ -215,6 +242,7 @@ describe('submit bid', () => {
     expect(screen.getByRole('button', { name: 'All (4)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pending (2)' })).toBeInTheDocument();
   });
+
   it('shows an existing bid read-only instead of the form', async () => {
     signedInAs('dealer-b');
     renderAt('/dealer/pools/p-scooter-pune');
@@ -223,12 +251,14 @@ describe('submit bid', () => {
     expect(screen.getByRole('cell', { name: '\u20B91,03,000' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Review bid' })).not.toBeInTheDocument();
   });
+
   it('says a closed pool is closed', async () => {
     signedInAs('dealer-c');
     renderAt('/dealer/pools/p-wm-chn');
     expect(await screen.findByText('This pool is closed for bids.')).toBeInTheDocument();
     expect(screen.queryByLabelText(/Price for 5 buyers/)).not.toBeInTheDocument();
   });
+
   it('keeps unverified dealers from bidding', async () => {
     const user = userEvent.setup();
     renderAt('/dealer/register');
@@ -247,6 +277,7 @@ describe('submit bid', () => {
     expect(await screen.findByText(/bidding is switched off/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Price for 5 buyers/)).not.toBeInTheDocument();
   });
+
   it('handles an unknown pool', async () => {
     signedInAs('dealer-b');
     renderAt('/dealer/pools/nope');
@@ -268,6 +299,7 @@ describe('my bids', () => {
     expect(won.getByText(/\u20B926,800/)).toBeInTheDocument();
     expect(won.getByText('(16% off)')).toBeInTheDocument();
   });
+
   it('filters by status with live counts', async () => {
     const user = userEvent.setup();
     signedInAs('dealer-b');
@@ -280,6 +312,7 @@ describe('my bids', () => {
     await user.click(screen.getByRole('button', { name: 'Rejected (1)' }));
     expect(screen.getByRole('heading', { name: 'Smart TVs, 43 inch' })).toBeInTheDocument();
   });
+
   it('shows a helpful empty state for a dealer with no bids', async () => {
     signedInAs('dealer-c');
     renderAt('/dealer/bids');
@@ -293,10 +326,10 @@ describe('routing', () => {
     renderAt('/dealer/nope');
     expect(await heading('Page not found')).toBeInTheDocument();
   });
+
   it('redirects /dealer to the dashboard when signed in', async () => {
     signedInAs('dealer-a');
     renderAt('/dealer');
     expect(await heading('Welcome back, Ramesh Kumar')).toBeInTheDocument();
   });
 });
-

@@ -1,5 +1,5 @@
 /**
- * Dealer-module contract. Shapes mirror the shared BulkBuy contract (Pool, Bid, Dealer)
+ * Dealer-module contract. Shapes mirror the shared Quorum contract (Pool, Bid, Dealer)
  * so the mock API can be swapped for the real HTTP API without touching the screens.
  */
 export const POOL_CATEGORIES = ['Car', 'Two-wheeler', 'Appliance', 'Furniture'] as const;
@@ -69,6 +69,15 @@ export interface Dealer {
   gstin: string;
   verified: boolean;
   createdAt: string;
+}
+
+export interface DealerDocument {
+  documentId: number;
+  filename: string;
+  fileSize: number;
+  contentType: string;
+  status: string;
+  uploadedAt: string | null;
 }
 
 export interface RegisterInput {
@@ -185,6 +194,7 @@ export interface PurchaseInput {
  */
 export interface DealerApi {
   register(input: RegisterInput): Promise<Dealer>;
+  uploadDocument(file: File): Promise<DealerDocument>;
   login(email: string, password: string): Promise<Dealer>;
   getDealer(id: string): Promise<Dealer>;
   listPools(filter?: PoolFilter): Promise<Pool[]>;

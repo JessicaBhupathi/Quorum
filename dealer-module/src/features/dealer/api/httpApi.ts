@@ -6,6 +6,7 @@ import {
   type Bid,
   type BidWithPool,
   type Dealer,
+  type DealerDocument,
   type DealerApi,
   type Pool,
   type PoolFilter,
@@ -119,9 +120,8 @@ export function createHttpApi(options: HttpApiOptions = {}): DealerApi {
       return payload as T;
     }
 
-    // Supports both direct API errors and FastAPI HTTPException responses.
-    // Direct format:  { code, message, fields }
-    // FastAPI format:  { detail: { code, message, fields } }
+    // Handle direct API errors, FastAPI HTTPException objects,
+    // and FastAPI/Pydantic validation-error arrays.
     const errorBody = (payload ?? {}) as {
       code?: string;
       message?: string;
@@ -129,23 +129,70 @@ export function createHttpApi(options: HttpApiOptions = {}): DealerApi {
       detail?: unknown;
     };
 
-    const nestedDetail =
+    let codeValue = errorBody.code;
+    let message = errorBody.message;
+    let fields = errorBody.fields;
+
+    if (Array.isArray(errorBody.detail)) {
+      const validationFields: Record<string, string> = {};
+      const messages: string[] = [];
+
+      for (const issue of errorBody.detail) {
+        if (!issue || typeof issue !== 'object') continue;
+
+        const item = issue as {
+          loc?: unknown[];
+          msg?: string;
+        };
+
+        const location = Array.isArray(item.loc)
+          ? item.loc.filter((part) => part !== 'body')
+          : [];
+
+        const field = String(location[location.length - 1] ?? 'form');
+        const fieldNames: Record<string, string> = {
+          businessName: 'Business name',
+          business_name: 'Business name',
+          ownerName: 'Owner name',
+          owner_name: 'Owner name',
+          phone: 'Mobile number',
+          email: 'Email',
+          city: 'City',
+          gstin: 'GSTIN',
+          password: 'Password',
+        };
+
+        const label = fieldNames[field] ?? field;
+        const detailMessage = item.msg ?? 'Invalid value';
+
+        validationFields[field] = detailMessage;
+        messages.push(`${label}: ${detailMessage}`);
+      }
+
+      codeValue = 'invalid_input';
+      fields = validationFields;
+      message = messages.length
+        ? `Please correct the following: ${messages.join('; ')}`
+        : 'The registration details were rejected. Please check your entries.';
+    } else if (
       typeof errorBody.detail === 'object' &&
-        errorBody.detail !== null
-        ? (errorBody.detail as {
-          code?: string;
-          message?: string;
-          fields?: Record<string, string>;
-        })
-        : undefined;
+      errorBody.detail !== null
+    ) {
+      const detail = errorBody.detail as {
+        code?: string;
+        message?: string;
+        fields?: Record<string, string>;
+      };
 
-    const err =
-      errorBody.code || errorBody.message || errorBody.fields
-        ? errorBody
-        : nestedDetail ?? errorBody;
+      codeValue = codeValue ?? detail.code;
+      message = message ?? detail.message;
+      fields = fields ?? detail.fields;
+    } else if (typeof errorBody.detail === 'string') {
+      message = message ?? errorBody.detail;
+    }
 
-    const code = KNOWN_CODES.has(err.code as ApiErrorCode)
-      ? (err.code as ApiErrorCode)
+    const code = KNOWN_CODES.has(codeValue as ApiErrorCode)
+      ? (codeValue as ApiErrorCode)
       : codeFromStatus(response.status);
 
     if (response.status === 401 && !opts.quiet401) {
@@ -154,8 +201,8 @@ export function createHttpApi(options: HttpApiOptions = {}): DealerApi {
 
     throw new ApiError(
       code,
-      err.message ?? 'Something went wrong. Try again.',
-      err.fields,
+      message ?? 'Something went wrong. Try again.',
+      fields,
     );
   }
 
@@ -166,6 +213,46 @@ export function createHttpApi(options: HttpApiOptions = {}): DealerApi {
   };
 
   return {
+    async uploadDocument(file: File): Promise<DealerDocument> {
+      let response: Response;
+      const form = new FormData();
+      form.append('file', file);
+
+      try {
+        response = await doFetch(`${baseUrl}/dealer/documents`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'bulkbuy',
+          },
+          body: form,
+        });
+      } catch {
+        throw new ApiError('network', 'Could not upload the document. Check your connection.');
+      }
+
+      let payload: any = null;
+      try {
+        payload = await response.json();
+      } catch {
+        // Use the generic error below.
+      }
+
+      if (!response.ok) {
+        const detail = payload?.detail;
+        const message =
+          typeof detail === 'object' && detail !== null
+            ? detail.message
+            : typeof detail === 'string'
+              ? detail
+              : 'Document upload failed. Please try again.';
+        throw new ApiError(codeFromStatus(response.status), message);
+      }
+
+      return payload as DealerDocument;
+    },
+
     async register(input: RegisterInput): Promise<Dealer> {
       return asDealer(
         await request('POST', '/auth/register-dealer', input),
