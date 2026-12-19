@@ -1,4 +1,5 @@
 export const DEALER_BASE = '/dealer';
+
 export const paths = {
   login: `${DEALER_BASE}/login`,
   register: `${DEALER_BASE}/register`,
@@ -10,4 +11,9 @@ export const paths = {
   offer: (id: string) => `${DEALER_BASE}/offers/${id}`,
   purchase: (id: string) => `${DEALER_BASE}/offers/${id}/purchase`,
   confirmed: (id: string) => `${DEALER_BASE}/offers/${id}/confirmed`,
+
+  companyPools: `${DEALER_BASE}/company-pools`,
+  companyPool: (id: string) => `${DEALER_BASE}/company-pools/${id}`,
+  awards: `${DEALER_BASE}/awards`,
+  settlements: `${DEALER_BASE}/settlements`,
 };

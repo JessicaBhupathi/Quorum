@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
@@ -138,7 +137,10 @@ export function Layout() {
               <nav className="d-nav" aria-label="Dealer navigation">
                 <NavLink to={paths.dashboard} className={link}>Dashboard</NavLink>
                 <NavLink to={paths.pools} className={link}>Available pools</NavLink>
+                <NavLink to={paths.companyPools} className={link}>Company pools</NavLink>
                 <NavLink to={paths.bids} className={link}>My bids</NavLink>
+                <NavLink to={paths.awards} className={link}>Awards & orders</NavLink>
+                <NavLink to={paths.settlements} className={link}>Settlements</NavLink>
                 <NavLink to={paths.verify} className={link}>Verify buyer</NavLink>
               </nav>
             )}

@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+import { useDealer } from '../auth/AuthContext';
 
 type Notification = {
   id: string;
@@ -9,54 +10,87 @@ type Notification = {
   read: boolean;
 };
 
-const STORAGE_KEY = 'quorum-dealer-notifications';
+const STORAGE_PREFIX = 'quorum-dealer-notifications';
 
-const initialNotifications: Notification[] = [
-  {
-    id: 'welcome',
-    title: 'Welcome to QUORUM',
-    message: 'Your dealer notification center is ready.',
-    time: new Date().toISOString(),
-    read: false,
-  },
-];
+function getStorageKey(dealerId: string) {
+  return `${STORAGE_PREFIX}-${dealerId}`;
+}
 
-function loadNotifications(): Notification[] {
+function isNotification(value: unknown): value is Notification {
+  if (!value || typeof value !== 'object') return false;
+
+  const item = value as Record<string, unknown>;
+
+  return (
+    typeof item.id === 'string' &&
+    typeof item.title === 'string' &&
+    typeof item.message === 'string' &&
+    typeof item.time === 'string' &&
+    typeof item.read === 'boolean'
+  );
+}
+
+function loadNotifications(dealerId: string): Notification[] {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return initialNotifications;
+    const saved = localStorage.getItem(getStorageKey(dealerId));
+
+    if (!saved) {
+      return [{
+        id: 'welcome',
+        title: 'Welcome to QUORUM',
+        message: 'Your dealer notification center is ready.',
+        time: new Date().toISOString(),
+        read: false,
+      }];
+    }
 
     const parsed: unknown = JSON.parse(saved);
 
-    if (!Array.isArray(parsed)) return initialNotifications;
+    if (!Array.isArray(parsed)) return [];
 
-    return parsed;
+    return parsed.filter(isNotification);
   } catch {
-    return initialNotifications;
+    return [];
   }
 }
 
 export function NotificationCenter() {
-  const [notifications, setNotifications] =
-    useState<Notification[]>(loadNotifications);
+  const dealer = useDealer();
+  const dealerId = dealer.id;
+
+  const [notifications, setNotifications] = useState<Notification[]>(
+    () => loadNotifications(dealerId)
+  );
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setNotifications(loadNotifications(dealerId));
+    setOpen(false);
+  }, [dealerId]);
 
   const unreadCount = notifications.filter((item) => !item.read).length;
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(notifications));
+      localStorage.setItem(
+        getStorageKey(dealerId),
+        JSON.stringify(notifications)
+      );
     } catch {
       // Keep the notification center usable if storage is unavailable.
     }
-  }, [notifications]);
+  }, [notifications, dealerId]);
 
   useEffect(() => {
     if (!open) return;
 
     const closeOutside = (event: PointerEvent) => {
-      const target = event.target as HTMLElement;
-      if (!target.closest('.d-notification-center')) {
+      const target = event.target;
+
+      if (
+        target instanceof Element &&
+        !target.closest('.d-notification-center')
+      ) {
         setOpen(false);
       }
     };
