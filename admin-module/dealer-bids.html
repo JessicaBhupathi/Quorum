@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dealer Bids | Quorum Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Quorum Admin</h2>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="manage-users.html">Buyers & Dealers</a>
+    <a href="manage-pools.html">Manage Pools</a>
+    <a href="dealer-bids.html" class="active">View Dealer Bids</a>
+    <a href="approve-offer.html">Approve Offers</a>
+    <a href="#" onclick="logoutUser(); return false;" style="margin-top:auto; color:#f87171;">Logout</a>
+  </div>
+
+  <div class="main">
+    <div class="header">
+      <h1>Compare Dealer Bids & Price Tiers</h1>
+      <select id="poolFilter" onchange="renderBids()" style="padding:10px; border-radius:6px; border:1px solid #cbd5e1;">
+        <option value="all">All Pools</option>
+      </select>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Bid ID</th>
+          <th>Pool & Active Tier</th>
+          <th>Dealer Name</th>
+          <th>Base / Tier Target</th>
+          <th>Dealer Offer</th>
+          <th>Savings vs Base</th>
+          <th>Min Qty & Delivery</th>
+          <th>Notes</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="bidsTableBody"></tbody>
+    </table>
+  </div>
+
+  <script src="js/admin.js"></script>
+  <script>
+    checkRoleAccess('admin');
+
+    let allPools = [];
+    let allBids = [];
+
+    async function initBidsPage() {
+      [allPools, allBids] = await Promise.all([fetchPools(), fetchBids()]);
+
+      const select = document.getElementById('poolFilter');
+      allPools.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `Pool #${p.id} — ${p.product_name} (${p.joined_qty}/${p.target_qty} buyers)`;
+        select.appendChild(opt);
+      });
+
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('poolId')) {
+        select.value = urlParams.get('poolId');
+      }
+
+      renderBids();
+    }
+
+    function renderBids() {
+      const selectedPool = document.getElementById('poolFilter').value;
+      const tbody = document.getElementById('bidsTableBody');
+      tbody.innerHTML = '';
+
+      const filtered = selectedPool === 'all' ? [...allBids] : allBids.filter(b => b.pool_id == selectedPool);
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:24px; color:#64748b;">No dealer bids submitted yet. Submit a test bid via Swagger or Dealer Portal to compare offers.</td></tr>';
+        return;
+      }
+
+      // Sort lowest price first for direct tier comparison
+      filtered.sort((a, b) => a.offered_price - b.offered_price);
+
+      filtered.forEach((bid, index) => {
+        const pool = allPools.find(p => p.id === bid.pool_id);
+        const basePrice = pool ? pool.base_price : bid.offered_price;
+        const tierPrice = pool ? pool.final_price : basePrice;
+        const tierLabel = pool ? pool.tier_label : 'Tier 0 (0%)';
+        const savingsPct = basePrice > 0 ? Math.round(((basePrice - bid.offered_price) / basePrice) * 100) : 0;
+        const beatsTier = bid.offered_price <= tierPrice;
+
+        const bestTag = index === 0 ? ` <span class="badge verified">Lowest Bid</span>` : '';
+        const tierBadge = beatsTier
+          ? `<span style="color:#16a34a; font-size:0.8rem; font-weight:600;">Beats Tier Price</span>`
+          : `<span style="color:#d97706; font-size:0.8rem;">Above Tier Price</span>`;
+
+        const actionCell = bid.status === 'pending'
+          ? `<a href="approve-offer.html?bidId=${bid.id}" class="btn btn-success">Select Offer</a>`
+          : `<span class="badge ${bid.status}">${bid.status.toUpperCase()}</span>`;
+
+        tbody.innerHTML += `
+          <tr>
+            <td>#${bid.id}</td>
+            <td>
+              <strong>Pool #${bid.pool_id}</strong>${pool ? ` — ${pool.product_name}` : ''}<br>
+              <small style="color:#475569;">${tierLabel}</small>
+            </td>
+            <td><strong>${bid.dealer_name}</strong>${bestTag}</td>
+            <td>
+              Base: ₹${Number(basePrice).toLocaleString()}<br>
+              <small style="color:#2563eb; font-weight:600;">Tier: ₹${Number(tierPrice).toLocaleString()}</small>
+            </td>
+            <td>
+              <span style="color:#16a34a; font-weight:700; font-size:1.05rem;">₹${Number(bid.offered_price).toLocaleString()}</span><br>
+              ${tierBadge}
+            </td>
+            <td><strong>${savingsPct}% OFF</strong></td>
+            <td>Min ${bid.min_qty} units<br><small>${bid.delivery_days}</small></td>
+            <td>${bid.notes || '—'}</td>
+            <td><span class="badge ${bid.status}">${bid.status.toUpperCase()}</span></td>
+            <td>${actionCell}</td>
+          </tr>`;
+      });
+    }
+
+    initBidsPage();
+  </script>
+</body>
+</html>

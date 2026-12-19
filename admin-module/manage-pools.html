@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Manage Pools | Quorum Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+  <style>
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; background: #fff; padding: 20px; border-radius: 10px; margin-bottom: 24px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+    .form-grid input { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Quorum Admin</h2>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="manage-users.html">Buyers & Dealers</a>
+    <a href="manage-pools.html" class="active">Manage Pools</a>
+    <a href="dealer-bids.html">View Dealer Bids</a>
+    <a href="approve-offer.html">Approve Offers</a>
+    <a href="#" onclick="logoutUser(); return false;" style="margin-top:auto; color:#f87171;">Logout</a>
+  </div>
+
+  <div class="main">
+    <div class="header"><h1>Manage Group Pools</h1></div>
+
+    <form id="createPoolForm" class="form-grid">
+      <input type="text" id="pName" placeholder="Product Name" required>
+      <input type="text" id="pCat" placeholder="Category (e.g. Electronics)" required>
+      <input type="number" id="pTarget" placeholder="Target Buyers (Quorum)" min="2" required>
+      <input type="number" id="pPrice" placeholder="Base Price (₹)" min="1" required>
+      <input type="date" id="pDeadline" required>
+      <button type="submit" class="btn btn-primary">+ Create Pool</button>
+    </form>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Pool ID</th>
+          <th>Product</th>
+          <th>Category</th>
+          <th>Quorum Progress</th>
+          <th>Base Price</th>
+          <th>Deadline</th>
+          <th>Status</th>
+          <th>Bids</th>
+        </tr>
+      </thead>
+      <tbody id="poolsTableBody"></tbody>
+    </table>
+  </div>
+
+  <script src="js/admin.js"></script>
+  <script>
+    checkRoleAccess('admin');
+
+    async function renderPools() {
+      const pools = await fetchPools();
+      const tbody = document.getElementById('poolsTableBody');
+      tbody.innerHTML = '';
+
+      pools.forEach(pool => {
+        tbody.innerHTML += `
+          <tr>
+            <td>#${pool.id}</td>
+            <td><strong>${pool.product_name}</strong></td>
+            <td>${pool.category}</td>
+            <td>${pool.joined_qty} / ${pool.target_qty} Buyers</td>
+            <td>₹${Number(pool.base_price).toLocaleString()}</td>
+            <td>${pool.deadline}</td>
+            <td><span class="badge ${pool.status === 'published' ? 'approved' : pool.status}">${pool.status.toUpperCase()}</span></td>
+            <td><a href="dealer-bids.html?poolId=${pool.id}" class="btn btn-primary">View Bids</a></td>
+          </tr>`;
+      });
+    }
+
+    document.getElementById('createPoolForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      await createPoolAPI({
+        product_name: document.getElementById('pName').value.trim(),
+        category: document.getElementById('pCat').value.trim(),
+        target_qty: parseInt(document.getElementById('pTarget').value),
+        base_price: parseInt(document.getElementById('pPrice').value),
+        deadline: document.getElementById('pDeadline').value
+      });
+      this.reset();
+      renderPools();
+    });
+
+    renderPools();
+  </script>
+</body>
+</html>

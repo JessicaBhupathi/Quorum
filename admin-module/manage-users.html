@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Manage Buyers & Dealers | Quorum Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Quorum Admin</h2>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="manage-users.html" class="active">Buyers & Dealers</a>
+    <a href="manage-pools.html">Manage Pools</a>
+    <a href="dealer-bids.html">View Dealer Bids</a>
+    <a href="approve-offer.html">Approve Offers</a>
+    <a href="#" onclick="logoutUser(); return false;" style="margin-top:auto; color:#f87171;">Logout</a>
+  </div>
+
+  <div class="main">
+    <div class="header">
+      <h1>Buyers & Dealers</h1>
+      <div>
+        <button class="btn btn-primary" onclick="renderUsers('all')">All</button>
+        <button class="btn btn-primary" onclick="renderUsers('buyer')">Buyers</button>
+        <button class="btn btn-primary" onclick="renderUsers('dealer')">Dealers</button>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Email</th>
+          <th>Role</th>
+          <th>Business Name</th>
+          <th>GST / License</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="usersTableBody"></tbody>
+    </table>
+  </div>
+
+  <script src="js/admin.js"></script>
+  <script>
+    checkRoleAccess('admin');
+    let currentFilter = 'all';
+
+    async function renderUsers(filter = currentFilter) {
+      currentFilter = filter;
+      const users = await fetchUsers();
+      const tbody = document.getElementById('usersTableBody');
+      tbody.innerHTML = '';
+
+      const filtered = filter === 'all' ? users : users.filter(u => u.role.toLowerCase() === filter);
+
+      filtered.forEach(user => {
+        const isPendingDealer = user.role.toLowerCase() === 'dealer' && user.status === 'pending';
+        const actions = isPendingDealer
+          ? `<button class="btn btn-success" onclick="handleDealerAction(${user.id}, 'verified')">Verify</button>
+             <button class="btn btn-danger" onclick="handleDealerAction(${user.id}, 'rejected')">Reject</button>`
+          : '—';
+
+        tbody.innerHTML += `
+          <tr>
+            <td>#${user.id}</td>
+            <td><strong>${user.name}</strong></td>
+            <td>${user.email || '—'}</td>
+            <td style="text-transform:capitalize;">${user.role}</td>
+            <td>${user.business_name || '-'}</td>
+            <td>${user.gst_number || '-'}</td>
+            <td><span class="badge ${user.status}">${user.status.toUpperCase()}</span></td>
+            <td>${actions}</td>
+          </tr>`;
+      });
+    }
+
+    async function handleDealerAction(id, newStatus) {
+      await updateDealerStatusAPI(id, newStatus);
+      renderUsers(currentFilter);
+    }
+
+    renderUsers();
+  </script>
+</body>
+</html>

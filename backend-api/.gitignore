@@ -1,0 +1,18 @@
+*.db
+__pycache__/
+*.pyc
+venv/
+.venv/
+.env
+sample_account_credentials.local.txt
+# Local datasets and temporary development files
+backend-api/data/
+backend-api/backend/app/main_backup.py
+backend-api/inspect_*.py
+backend-api/fix_sample_auth.py
+
+# Local-only development files
+data/
+backend/app/main_backup.py
+inspect_*.py
+fix_sample_auth.py
