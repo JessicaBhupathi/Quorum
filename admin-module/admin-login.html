@@ -207,6 +207,20 @@
       margin-bottom: 24px;
     }
 
+    .back-link {
+      align-self: flex-start;
+      margin-bottom: 22px;
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+
+    .back-link:hover {
+      color: #e11d48;
+    }
+
     .auth-form {
       display: flex;
       flex-direction: column;
@@ -384,6 +398,7 @@
 
     <!-- Right White Form Panel -->
     <div class="form-panel">
+      <a class="back-link" href="index.html">← Back to Quorum</a>
       <div class="portal-tag">Admin Portal</div>
       <h2 id="formTitle">Welcome back</h2>
       <p class="form-sub" id="formSub">Sign in to manage pools, dealers, and platform policies.</p>
