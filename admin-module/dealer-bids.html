@@ -83,23 +83,32 @@
         return;
       }
 
-      // Sort lowest price first for direct tier comparison
-      filtered.sort((a, b) => a.offered_price - b.offered_price);
+      // Keep sealed bids out of price comparisons until their amounts are revealed.
+      filtered.sort((a, b) => {
+        if (a.sealed !== b.sealed) return a.sealed ? 1 : -1;
+        if (a.offered_price == null || b.offered_price == null) return 0;
+        return a.offered_price - b.offered_price;
+      });
 
       filtered.forEach((bid, index) => {
         const pool = allPools.find(p => p.id === bid.pool_id);
+        const sealed = bid.sealed || bid.offered_price == null;
         const basePrice = pool ? pool.base_price : bid.offered_price;
         const tierPrice = pool ? pool.final_price : basePrice;
         const tierLabel = pool ? pool.tier_label : 'Tier 0 (0%)';
-        const savingsPct = basePrice > 0 ? Math.round(((basePrice - bid.offered_price) / basePrice) * 100) : 0;
-        const beatsTier = bid.offered_price <= tierPrice;
+        const savingsPct = !sealed && basePrice > 0
+          ? Math.round(((basePrice - bid.offered_price) / basePrice) * 100)
+          : null;
+        const beatsTier = !sealed && bid.offered_price <= tierPrice;
 
-        const bestTag = index === 0 ? ` <span class="badge verified">Lowest Bid</span>` : '';
-        const tierBadge = beatsTier
-          ? `<span style="color:#16a34a; font-size:0.8rem; font-weight:600;">Beats Tier Price</span>`
-          : `<span style="color:#d97706; font-size:0.8rem;">Above Tier Price</span>`;
+        const bestTag = !sealed && index === 0 ? ` <span class="badge verified">Lowest Bid</span>` : '';
+        const tierBadge = sealed
+          ? '<span style="color:#64748b; font-size:0.8rem;">Sealed until deadline</span>'
+          : beatsTier
+            ? `<span style="color:#16a34a; font-size:0.8rem; font-weight:600;">Beats Tier Price</span>`
+            : `<span style="color:#d97706; font-size:0.8rem;">Above Tier Price</span>`;
 
-        const actionCell = bid.status === 'pending'
+        const actionCell = bid.status === 'pending' && !sealed
           ? `<a href="approve-offer.html?bidId=${bid.id}" class="btn btn-success">Select Offer</a>`
           : `<span class="badge ${bid.status}">${bid.status.toUpperCase()}</span>`;
 
@@ -116,10 +125,10 @@
               <small style="color:#2563eb; font-weight:600;">Tier: ₹${Number(tierPrice).toLocaleString()}</small>
             </td>
             <td>
-              <span style="color:#16a34a; font-weight:700; font-size:1.05rem;">₹${Number(bid.offered_price).toLocaleString()}</span><br>
+              <span style="color:#16a34a; font-weight:700; font-size:1.05rem;">${sealed ? 'Sealed' : `₹${Number(bid.offered_price).toLocaleString()}`}</span><br>
               ${tierBadge}
             </td>
-            <td><strong>${savingsPct}% OFF</strong></td>
+            <td><strong>${savingsPct === null ? '—' : `${savingsPct}% OFF`}</strong></td>
             <td>Min ${bid.min_qty} units<br><small>${bid.delivery_days}</small></td>
             <td>${bid.notes || '—'}</td>
             <td><span class="badge ${bid.status}">${bid.status.toUpperCase()}</span></td>

@@ -1,4 +1,4 @@
-const API_BASE = "http://127.0.0.1:5000/api";
+const API_BASE = window.QUORUM_API_BASE || "http://127.0.0.1:5000/api";
 const STORAGE_KEYS = {
   AUTH: "quorum_current_user",
   TOKEN: "quorum_access_token"
@@ -48,21 +48,47 @@ async function loginUser(email, password) {
       body: JSON.stringify({ email, password })
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { success: false, message: data.detail || "Invalid email or password." };
+      if (res.status === 401) {
+        return { success: false, message: "Invalid email or password." };
+      }
+      if (res.status === 403) {
+        const detail = String(data.detail || "").toLowerCase();
+        return {
+          success: false,
+          message: detail.includes("pending")
+            ? "This account is pending verification."
+            : "This account does not have permission to access the admin portal."
+        };
+      }
+      if (res.status === 429) {
+        return { success: false, message: "Too many sign-in attempts. Please wait and try again." };
+      }
+      return {
+        success: false,
+        message: data.detail || `Sign-in failed (HTTP ${res.status}). Please try again.`
+      };
     }
 
-    const user = data.user || data;
-    setJSON(STORAGE_KEYS.AUTH, user);
-    if (data.access_token) {
-      localStorage.setItem(STORAGE_KEYS.TOKEN, data.access_token);
+    const user = data.user;
+    if (!user || user.role !== "admin") {
+      return {
+        success: false,
+        message: "This account does not have admin access (wrong role)."
+      };
     }
+    if (!data.access_token) {
+      return { success: false, message: "Sign-in response did not include an access token." };
+    }
+
+    setJSON(STORAGE_KEYS.AUTH, user);
+    localStorage.setItem(STORAGE_KEYS.TOKEN, data.access_token);
     return { success: true, user };
   } catch (err) {
     return {
       success: false,
-      message: "Cannot reach FastAPI server at http://127.0.0.1:5000. Make sure uvicorn is running."
+      message: `Cannot reach the Quorum API at ${API_BASE}. Make sure the backend is running.`
     };
   }
 }
@@ -196,6 +222,7 @@ async function fetchBids() {
       dealer_id: b.dealer_id,
       dealer_name: b.dealer_name,
       offered_price: b.offered_price,
+      sealed: Boolean(b.sealed),
       min_qty: b.min_qty,
       delivery_days: typeof b.delivery_days === "number" ? `${b.delivery_days} Days` : b.delivery_days,
       notes: b.notes || "",

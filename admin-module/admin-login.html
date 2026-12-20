@@ -463,8 +463,6 @@
 
   <script src="js/admin.js"></script>
   <script>
-    const API = (typeof API_BASE !== 'undefined') ? API_BASE : 'http://127.0.0.1:5000/api';
-
     function switchMode(mode) {
       const isLogin = mode === 'login';
       document.getElementById('loginForm').style.display = isLogin ? 'flex' : 'none';
@@ -498,28 +496,16 @@
       e.preventDefault();
       const email = document.getElementById('loginEmail').value.trim();
       const password = document.getElementById('loginPassword').value;
-
-      try {
-        const res = await fetch(`${API}/auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password })
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          showMsg(data.detail || 'Invalid email or password.', true);
-          return;
-        }
-        const token = data.access_token || data.token;
-        if (token) {
-          localStorage.setItem('token', token);
-          localStorage.setItem('quorum_token', token);
-        }
-        localStorage.setItem('user', JSON.stringify(data.user || { email, name: email.split('@')[0], role: 'admin' }));
-        window.location.href = 'dashboard.html';
-      } catch (err) {
-        showMsg('Cannot reach backend on port 5000.', true);
+      const result = await loginUser(email, password);
+      if (!result.success) {
+        showMsg(result.message, true);
+        return;
       }
+      if (result.user.role !== 'admin') {
+        showMsg('This account does not have admin access (wrong role).', true);
+        return;
+      }
+      window.location.href = 'dashboard.html';
     });
 
     document.getElementById('registerForm').addEventListener('submit', async (e) => {
@@ -532,7 +518,7 @@
       };
 
       try {
-        const res = await fetch(`${API}/auth/register`, {
+        const res = await fetch(`${API_BASE}/auth/register`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)

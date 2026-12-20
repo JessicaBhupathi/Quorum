@@ -49,11 +49,9 @@ class Pool(Base):
 
     pool_id = Column(Integer, primary_key=True, index=True)
     product_id = Column(Integer, ForeignKey("products.product_id"), nullable=True)
-    product_name = Column(String(150), nullable=False)
+    product_name = Column(String(150), nullable=True)
     category = Column(String(100))
-
     location = Column(String(150), nullable=True)
-
     created_by = Column(Integer, ForeignKey("users.user_id"), nullable=False)
     target_qty = Column(Integer, nullable=False)
     joined_qty = Column(Integer, default=0)
@@ -73,6 +71,10 @@ class Pool(Base):
     redemptions = relationship("Redemption", back_populates="pool")
     offer_responses = relationship("OfferResponse", back_populates="pool")
     verification_codes = relationship("VerificationCode", back_populates="pool")
+    city = Column(String(100), nullable=True)
+    deposit = Column(Integer, nullable=False, default=0, server_default="0")
+    min_buyers = Column(Integer, nullable=False, default=5, server_default="5")
+    closes_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class PoolMember(Base):

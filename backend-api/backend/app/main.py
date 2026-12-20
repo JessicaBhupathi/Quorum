@@ -4,19 +4,19 @@ from fastapi import FastAPI, Depends, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from backend.app.dealer_routes import router as dealer_router
+from backend.app.dealer_auth import router as dealer_auth_router
 from sqlalchemy.orm import Session
 from sqlalchemy import inspect, text
 
 from backend.app.database import Base, engine, get_db, SessionLocal
 from backend.app import models, schemas
+from backend.app import dealer_models
 from backend.app.services.auth_service import hash_password, verify_password
 from backend.app.services.price_service import calculate_final_price
 from backend.app.security import create_access_token
 from backend.app.dependencies import get_current_user, require_role
 from backend.app.routes.offer_routes import router as offer_router
-
-
-# ---------------- DATABASE SETUP AND MIGRATION ----------------
 
 Base.metadata.create_all(bind=engine)
 
@@ -38,6 +38,26 @@ def run_database_migrations():
         if "location" not in pool_columns:
             connection.execute(
                 text("ALTER TABLE pools ADD COLUMN location VARCHAR(150)")
+            )
+
+        if "city" not in pool_columns:
+            connection.execute(
+                text("ALTER TABLE pools ADD COLUMN city VARCHAR(100)")
+            )
+
+        if "deposit" not in pool_columns:
+            connection.execute(
+                text("ALTER TABLE pools ADD COLUMN deposit INTEGER NOT NULL DEFAULT 0")
+            )
+
+        if "min_buyers" not in pool_columns:
+            connection.execute(
+                text("ALTER TABLE pools ADD COLUMN min_buyers INTEGER NOT NULL DEFAULT 5")
+            )
+
+        if "closes_at" not in pool_columns:
+            connection.execute(
+                text("ALTER TABLE pools ADD COLUMN closes_at DATETIME")
             )
 
         if "approved_final_price" not in bid_columns:
@@ -66,7 +86,8 @@ app = FastAPI(
 )
 
 app.include_router(offer_router)
-
+app.include_router(dealer_auth_router)
+app.include_router(dealer_router)
 
 # ---------------- CORS ----------------
 
@@ -126,6 +147,15 @@ def log_admin_action(
     db.commit()
 
 
+def pool_deadline_has_passed(pool: models.Pool) -> bool:
+    if not pool or not pool.deadline:
+        return False
+    deadline = pool.deadline
+    if not isinstance(deadline, datetime):
+        deadline = datetime.fromisoformat(str(deadline))
+    return deadline.date() <= datetime.now().date()
+
+
 @app.on_event("startup")
 def seed_default_admin():
     db = SessionLocal()
@@ -143,7 +173,6 @@ def seed_default_admin():
             db.commit()
     finally:
         db.close()
-
 
 @app.get("/")
 def home():
@@ -336,7 +365,11 @@ def create_admin_pool(
     base_price = payload.get("base_price")
     target_qty = int(payload.get("target_qty") or 10)
     location = (payload.get("location") or "").strip() or None
-    deadline = payload.get("deadline")
+    deadline_value = payload.get("deadline")
+    try:
+        deadline = datetime.fromisoformat(deadline_value) if deadline_value else None
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Deadline must be a valid ISO date or datetime")
 
     if product_id:
         product = db.query(models.Product).filter(models.Product.product_id == product_id).first()
@@ -401,16 +434,10 @@ def get_all_admin_bids(
         query = query.filter(models.Bid.pool_id == pool_id)
     bids = query.order_by(models.Bid.bid_id.desc()).all()
 
-    today_str = datetime.now().strftime("%Y-%m-%d")
     results = []
     for b in bids:
         pool = db.query(models.Pool).filter(models.Pool.pool_id == b.pool_id).first()
-        deadline_passed = bool(pool and pool.deadline and str(pool.deadline) <= today_str)
-        is_revealed = (
-            deadline_passed
-            or b.status in ("approved", "rejected")
-            or bool(pool and pool.status == "published")
-        )
+        is_revealed = pool_deadline_has_passed(pool)
         results.append({
             "bid_id": b.bid_id,
             "pool_id": b.pool_id,
@@ -440,6 +467,11 @@ def approve_dealer_bid(
     pool = db.query(models.Pool).filter(models.Pool.pool_id == winning_bid.pool_id).first()
     if not pool:
         raise HTTPException(status_code=404, detail="Pool not found")
+    if not pool_deadline_has_passed(pool):
+        raise HTTPException(
+            status_code=409,
+            detail="Bid amounts remain sealed until the pool deadline"
+        )
 
     admin_note = (payload or {}).get("note", "").strip()
     if admin_note:
@@ -943,6 +975,7 @@ def get_dealer_bids(
 
 
 # ---------------- DEALER PRODUCTS ----------------
+
 
 @app.get("/api/dealer/products")
 def get_dealer_products(

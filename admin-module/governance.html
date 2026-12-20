@@ -22,9 +22,13 @@
     .gov-form input, .gov-form textarea, .gov-form select {
       padding: 10px 12px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      background: rgba(15, 23, 42, 0.6);
-      color: #f8fafc;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #111114;
+    }
+    .gov-form input::placeholder, .gov-form textarea::placeholder {
+      color: #64748b;
+      opacity: 1;
     }
     .gov-form textarea { grid-column: 1 / -1; min-height: 70px; }
     .gov-msg { margin-top: 8px; font-size: 13px; color: #34d399; }
@@ -125,15 +129,10 @@
 
   <script src="js/admin.js"></script>
   <script>
-    const API = (typeof API_BASE !== 'undefined') ? API_BASE : 'http://127.0.0.1:5000/api';
+    const API = API_BASE;
     const currentUser = checkRoleAccess('admin');
     if (currentUser) {
       document.getElementById('adminBadge').innerText = `Logged in as: ${currentUser.name} (ADMIN)`;
-    }
-
-    function authHeaders() {
-      const token = localStorage.getItem('token') || localStorage.getItem('quorum_token') || '';
-      return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
     }
 
     function showTab(name, btn) {

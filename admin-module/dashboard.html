@@ -69,7 +69,10 @@
       });
 
       pendingBids.forEach(b => {
-        tbody.innerHTML += `<tr><td>Dealer Bid</td><td>${b.dealer_name} offered ₹${b.offered_price.toLocaleString()} for Pool #${b.pool_id}</td><td><span class="badge pending">Review Bid</span></td></tr>`;
+        const bidSummary = b.sealed || b.offered_price == null
+          ? `${b.dealer_name} submitted a sealed bid for Pool #${b.pool_id}`
+          : `${b.dealer_name} offered ₹${Number(b.offered_price).toLocaleString()} for Pool #${b.pool_id}`;
+        tbody.innerHTML += `<tr><td>Dealer Bid</td><td>${bidSummary}</td><td><span class="badge pending">Review Bid</span></td></tr>`;
       });
     }
 
