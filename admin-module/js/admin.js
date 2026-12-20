@@ -1,4 +1,4 @@
-const API_BASE = window.QUORUM_API_BASE || "http://127.0.0.1:5000/api";
+const API_BASE = window.QUORUM_API_BASE || "https://quorum-0pkw.onrender.com/api";
 const STORAGE_KEYS = {
   AUTH: "quorum_current_user",
   TOKEN: "quorum_access_token"
