@@ -16,3 +16,5 @@ data/
 backend/app/main_backup.py
 inspect_*.py
 fix_sample_auth.py
+
+*.backup

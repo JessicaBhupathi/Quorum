@@ -1,10 +1,8 @@
 fastapi
 uvicorn
 sqlalchemy
-passlib[bcrypt]==1.7.4
-bcrypt==4.0.1
+passlib
 python-jose[cryptography]
 qrcode[pil]
-razorpay
-psycopg[binary]
+bcrypt
 email-validator

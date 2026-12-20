@@ -1,9 +1,7 @@
-const API_BASE = "http://127.0.0.1:5000/api";
+const API_BASE = window.QUORUM_API_BASE || "http://127.0.0.1:5000/api";
 const STORAGE_KEYS = {
   AUTH: "quorum_current_user",
-  TOKEN: "quorum_access_token",
-  USER_OVERRIDES: "quorum_user_status_overrides",
-  EXTRA_POOLS: "quorum_admin_extra_pools"
+  TOKEN: "quorum_access_token"
 };
 
 function getJSON(key, fallback) {
@@ -23,7 +21,7 @@ function authHeaders(includeJson = false) {
   return headers;
 }
 
-// Member 2 Discount Tier Helper (0% <5, 5% 5-9, 10% 10-19, 15% 20+)
+// Discount Tier Helper (0% <5, 5% 5-9, 10% 10-19, 15% 20+)
 function getTierInfo(basePrice, joinedQty) {
   let discountPct = 0;
   let tierLabel = "Tier 0 (<5 buyers)";
@@ -50,19 +48,48 @@ async function loginUser(email, password) {
       body: JSON.stringify({ email, password })
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { success: false, message: data.detail || "Invalid email or password." };
+      if (res.status === 401) {
+        return { success: false, message: "Invalid email or password." };
+      }
+      if (res.status === 403) {
+        const detail = String(data.detail || "").toLowerCase();
+        return {
+          success: false,
+          message: detail.includes("pending")
+            ? "This account is pending verification."
+            : "This account does not have permission to access the admin portal."
+        };
+      }
+      if (res.status === 429) {
+        return { success: false, message: "Too many sign-in attempts. Please wait and try again." };
+      }
+      return {
+        success: false,
+        message: data.detail || `Sign-in failed (HTTP ${res.status}). Please try again.`
+      };
     }
 
-    const user = data.user || data;
-    setJSON(STORAGE_KEYS.AUTH, user);
-    if (data.access_token) {
-      localStorage.setItem(STORAGE_KEYS.TOKEN, data.access_token);
+    const user = data.user;
+    if (!user || user.role !== "admin") {
+      return {
+        success: false,
+        message: "This account does not have admin access (wrong role)."
+      };
     }
+    if (!data.access_token) {
+      return { success: false, message: "Sign-in response did not include an access token." };
+    }
+
+    setJSON(STORAGE_KEYS.AUTH, user);
+    localStorage.setItem(STORAGE_KEYS.TOKEN, data.access_token);
     return { success: true, user };
   } catch (err) {
-    return { success: false, message: "Cannot reach FastAPI server at http://127.0.0.1:5000. Make sure uvicorn is running." };
+    return {
+      success: false,
+      message: `Cannot reach the Quorum API at ${API_BASE}. Make sure the backend is running.`
+    };
   }
 }
 
@@ -87,136 +114,124 @@ function logoutUser() {
   window.location.href = "admin-login.html";
 }
 
-// 3. Fetch Buyers & Dealers from FastAPI (GET /api/admin/users)
+// 3. Fetch Buyers & Dealers from Database (GET /api/admin/users)
 async function fetchUsers() {
-  const overrides = getJSON(STORAGE_KEYS.USER_OVERRIDES, {});
   try {
     const res = await fetch(`${API_BASE}/admin/users`, {
       headers: authHeaders()
     });
-    if (res.ok) {
-      const users = await res.json();
-      return users.map(u => {
-        const id = u.id ?? u.user_id;
-        const defaultStatus = u.status || (u.role === "dealer" ? "pending" : "verified");
-        return {
-          id,
-          name: u.name,
-          email: u.email,
-          role: u.role,
-          business_name: u.business_name || "-",
-          gst_number: u.gst_number || "-",
-          status: overrides[id] || defaultStatus
-        };
-      });
+    if (!res.ok) {
+      console.warn("GET /api/admin/users returned", res.status);
+      return [];
     }
+    const users = await res.json();
+    return users.map(u => ({
+      id: u.id ?? u.user_id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      business_name: u.business_name || "-",
+      gst_number: u.gst_number || "-",
+      status: u.status || (u.role === "dealer" ? "pending" : "verified")
+    }));
   } catch (err) {
     console.warn("GET /api/admin/users failed:", err);
+    return [];
   }
-  return [];
 }
 
-// 4. Verify or Reject Dealer
+// 4. Verify or Reject Dealer in Database (PATCH /api/admin/dealers/{id}/verify)
 async function updateDealerStatusAPI(dealerId, newStatus) {
-  try {
-    await fetch(`${API_BASE}/admin/dealers/${dealerId}/verify`, {
-      method: "PATCH",
-      headers: authHeaders(true),
-      body: JSON.stringify({ status: newStatus })
-    });
-  } catch (_) {}
-
-  const overrides = getJSON(STORAGE_KEYS.USER_OVERRIDES, {});
-  overrides[dealerId] = newStatus;
-  setJSON(STORAGE_KEYS.USER_OVERRIDES, overrides);
+  const res = await fetch(`${API_BASE}/admin/dealers/${dealerId}/verify`, {
+    method: "PATCH",
+    headers: authHeaders(true),
+    body: JSON.stringify({ status: newStatus })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || "Failed to update dealer status");
+  }
+  return await res.json();
 }
 
-// 5. Fetch All Pools from FastAPI (GET /api/admin/pools)
+// 5. Fetch All Pools from Database (GET /api/admin/pools)
 async function fetchPools() {
-  const extraPools = getJSON(STORAGE_KEYS.EXTRA_POOLS, []);
-  let apiPools = [];
-
   try {
     const res = await fetch(`${API_BASE}/admin/pools`, {
       headers: authHeaders()
     });
-    if (res.ok) {
-      const rawPools = await res.json();
-      apiPools = rawPools.map(p => {
-        const id = p.pool_id ?? p.id;
-        const joined = p.current_buyers ?? p.joined_qty ?? 1;
-        const base = p.base_price ?? 0;
-        const tier = getTierInfo(base, joined);
-        return {
-          id,
-          product_name: p.product_name || `Product #${p.product_id}`,
-          category: p.category || "General",
-          target_qty: p.target_buyers ?? p.target_qty ?? 10,
-          joined_qty: joined,
-          base_price: base,
-          final_price: p.final_price ?? tier.tierPrice,
-          discount_percentage: p.discount_percentage ?? tier.discountPct,
-          tier_label: tier.tierLabel,
-          deadline: p.deadline ? String(p.deadline).split("T")[0] : "2027-01-01",
-          status: p.status || "open"
-        };
-      });
+    if (!res.ok) {
+      console.warn("GET /api/admin/pools returned", res.status);
+      return [];
     }
+    const rawPools = await res.json();
+    return rawPools.map(p => {
+      const id = p.pool_id ?? p.id;
+      const joined = p.current_buyers ?? p.joined_qty ?? 1;
+      const base = p.base_price ?? 0;
+      const tier = getTierInfo(base, joined);
+      return {
+        id,
+        product_name: p.product_name || `Product #${p.product_id}`,
+        category: p.category || "General",
+        location: p.location || "-",
+        target_qty: p.target_buyers ?? p.target_qty ?? 10,
+        joined_qty: joined,
+        base_price: base,
+        final_price: p.final_price ?? tier.tierPrice,
+        discount_percentage: p.discount_percentage ?? tier.discountPct,
+        tier_label: tier.tierLabel,
+        deadline: p.deadline ? String(p.deadline).split("T")[0] : "2027-01-01",
+        status: p.status || "open"
+      };
+    });
   } catch (err) {
     console.warn("GET /api/admin/pools failed:", err);
+    return [];
   }
-
-  const apiIds = new Set(apiPools.map(p => p.id));
-  const customOnly = extraPools.filter(ep => !apiIds.has(ep.id));
-  return [...apiPools, ...customOnly];
 }
 
-// 6. Create Pool
+// 6. Create Pool in Database (POST /api/admin/pools)
 async function createPoolAPI(poolData) {
-  const extraPools = getJSON(STORAGE_KEYS.EXTRA_POOLS, []);
-  const tier = getTierInfo(poolData.base_price, 1);
-  const newPool = {
-    id: Date.now() % 10000,
-    product_name: poolData.product_name,
-    category: poolData.category,
-    target_qty: poolData.target_qty,
-    joined_qty: 1,
-    base_price: poolData.base_price,
-    final_price: tier.tierPrice,
-    discount_percentage: tier.discountPct,
-    tier_label: tier.tierLabel,
-    deadline: poolData.deadline,
-    status: "open"
-  };
-  extraPools.push(newPool);
-  setJSON(STORAGE_KEYS.EXTRA_POOLS, extraPools);
-  return newPool;
+  const res = await fetch(`${API_BASE}/admin/pools`, {
+    method: "POST",
+    headers: authHeaders(true),
+    body: JSON.stringify(poolData)
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || "Failed to create pool");
+  }
+  return await res.json();
 }
 
-// 7. Fetch All Submitted Dealer Bids from FastAPI (GET /api/admin/bids)
+// 7. Fetch All Submitted Dealer Bids from Database (GET /api/admin/bids)
 async function fetchBids() {
   try {
     const res = await fetch(`${API_BASE}/admin/bids`, {
       headers: authHeaders()
     });
-    if (res.ok) {
-      const bids = await res.json();
-      return bids.map(b => ({
-        id: b.bid_id ?? b.id,
-        pool_id: b.pool_id,
-        dealer_id: b.dealer_id,
-        dealer_name: b.dealer_name,
-        offered_price: b.offered_price,
-        min_qty: b.min_qty,
-        delivery_days: typeof b.delivery_days === "number" ? `${b.delivery_days} Days` : b.delivery_days,
-        notes: b.notes || "",
-        status: b.status || "pending"
-      }));
+    if (!res.ok) {
+      console.warn("GET /api/admin/bids returned", res.status);
+      return [];
     }
+    const bids = await res.json();
+    return bids.map(b => ({
+      id: b.bid_id ?? b.id,
+      pool_id: b.pool_id,
+      dealer_id: b.dealer_id,
+      dealer_name: b.dealer_name,
+      offered_price: b.offered_price,
+      sealed: Boolean(b.sealed),
+      min_qty: b.min_qty,
+      delivery_days: typeof b.delivery_days === "number" ? `${b.delivery_days} Days` : b.delivery_days,
+      notes: b.notes || "",
+      status: b.status || "pending"
+    }));
   } catch (err) {
     console.warn("GET /api/admin/bids failed:", err);
+    return [];
   }
-  return [];
 }
 
 // 8. Approve Winning Offer & Publish Pool to Buyers (PATCH /api/admin/bids/{bid_id}/approve)
@@ -239,11 +254,13 @@ async function fetchPublishedOffers() {
     const res = await fetch(`${API_BASE}/admin/offers`, {
       headers: authHeaders()
     });
-    if (res.ok) {
-      return await res.json();
+    if (!res.ok) {
+      console.warn("GET /api/admin/offers returned", res.status);
+      return [];
     }
+    return await res.json();
   } catch (err) {
     console.warn("GET /api/admin/offers failed:", err);
+    return [];
   }
-  return [];
 }

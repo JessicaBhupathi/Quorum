@@ -18,6 +18,8 @@
     <a href="manage-pools.html">Manage Pools</a>
     <a href="dealer-bids.html">View Dealer Bids</a>
     <a href="approve-offer.html" class="active">Approve Offers</a>
+    <a href="governance.html">Governance</a>
+
     <a href="#" onclick="logoutUser(); return false;" style="margin-top:auto; color:#f87171;">Logout</a>
   </div>
 
@@ -74,9 +76,14 @@
       const urlParams = new URLSearchParams(window.location.search);
       const bidId = parseInt(urlParams.get('bidId'));
 
-      selectedBid = bids.find(b => b.id === bidId) || bids.find(b => b.status === 'pending');
+      selectedBid = bids.find(b => b.id === bidId)
+        || bids.find(b => b.status === 'pending' && !b.sealed && b.offered_price != null)
+        || bids.find(b => b.status === 'pending');
       if (!selectedBid) {
         document.getElementById('offerCard').innerHTML = '<p style="color:#475569;">No pending dealer bids awaiting approval. All submitted bids have been processed or none submitted yet.</p>';
+      } else if (selectedBid.sealed || selectedBid.offered_price == null) {
+        selectedPool = pools.find(p => p.id === selectedBid.pool_id);
+        document.getElementById('offerCard').innerHTML = '<p style="color:#475569;">This bid is sealed until the pool deadline and cannot be reviewed or approved yet.</p>';
       } else {
         selectedPool = pools.find(p => p.id === selectedBid.pool_id);
         document.getElementById('bidInfo').innerText = `#${selectedBid.id} (Status: ${selectedBid.status.toUpperCase()})`;
