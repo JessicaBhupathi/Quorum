@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
@@ -93,7 +94,9 @@ export function Layout() {
       await api.uploadDocument(file);
       setUploadState('success');
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : 'Upload failed. Please try again.');
+      setUploadError(
+        error instanceof Error ? error.message : 'Upload failed. Please try again.'
+      );
       setUploadState('error');
     }
   }
@@ -106,7 +109,9 @@ export function Layout() {
 
   return (
     <>
-      <a className="d-skip" href="#dealer-main">Skip to content</a>
+      <a className="d-skip" href="#dealer-main">
+        Skip to content
+      </a>
 
       <div className="d-frame" data-theme={theme}>
         <header className="d-header">
@@ -121,8 +126,11 @@ export function Layout() {
                   type="button"
                   className="d-header__back"
                   onClick={() => {
-                    if (verificationOpen) setVerificationOpen(false);
-                    else navigate(paths.dashboard);
+                    if (verificationOpen) {
+                      setVerificationOpen(false);
+                    } else {
+                      navigate(paths.dashboard);
+                    }
                   }}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -135,13 +143,39 @@ export function Layout() {
 
             {!hideNavigation && (
               <nav className="d-nav" aria-label="Dealer navigation">
-                <NavLink to={paths.dashboard} className={link}>Dashboard</NavLink>
-                <NavLink to={paths.pools} className={link}>Available pools</NavLink>
-                <NavLink to={paths.companyPools} className={link}>Company pools</NavLink>
-                <NavLink to={paths.bids} className={link}>My bids</NavLink>
-                <NavLink to={paths.awards} className={link}>Awards & orders</NavLink>
-                <NavLink to={paths.settlements} className={link}>Settlements</NavLink>
-                <NavLink to={paths.verify} className={link}>Verify buyer</NavLink>
+                <NavLink to={paths.dashboard} className={link}>
+                  Dashboard
+                </NavLink>
+
+                {dealer?.verified ? (
+                  <NavLink to="/dealer/create-bid" className={link}>
+                    + Create New Bid
+                  </NavLink>
+                ) : (
+                  <span
+                    className="d-nav__link"
+                    aria-disabled="true"
+                    title="Complete dealer verification to create bids"
+                  >
+                    Create New Bid · Verification required
+                  </span>
+                )}
+
+                <NavLink to={paths.bids} className={link}>
+                  My Bids
+                </NavLink>
+
+                <NavLink to={paths.awards} className={link}>
+                  Awards &amp; Orders
+                </NavLink>
+
+                <NavLink to={paths.settlements} className={link}>
+                  Settlements
+                </NavLink>
+
+                <NavLink to={paths.verify} className={link}>
+                  Verify Buyer
+                </NavLink>
               </nav>
             )}
 
@@ -154,7 +188,11 @@ export function Layout() {
                 aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
                 aria-pressed={theme === 'dark'}
                 title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-                onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+                onClick={() =>
+                  setTheme((current) =>
+                    current === 'dark' ? 'light' : 'dark'
+                  )
+                }
               >
                 {theme === 'dark' ? (
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -179,7 +217,11 @@ export function Layout() {
                   <span className="d-avatar" aria-hidden="true">
                     {(dealer?.businessName ?? '?').charAt(0).toUpperCase()}
                   </span>
-                  <span className="d-user__name">{dealer?.businessName}</span>
+
+                  <span className="d-user__name">
+                    {dealer?.businessName}
+                  </span>
+
                   <span className="d-profile-chevron" aria-hidden="true">
                     <svg viewBox="0 0 24 24">
                       <path d="m6 9 6 6 6-6" />
@@ -234,7 +276,10 @@ export function Layout() {
 
         <main id="dealer-main" className="d-main" tabIndex={-1}>
           {verificationOpen ? (
-            <section className="d-account-verify" aria-labelledby="d-account-verify-title">
+            <section
+              className="d-account-verify"
+              aria-labelledby="d-account-verify-title"
+            >
               <div className="d-account-verify__card">
                 <div className="d-verify-orbit" aria-hidden="true">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -247,7 +292,8 @@ export function Layout() {
                 <h1 id="d-account-verify-title">Verify your account</h1>
 
                 <p className="d-verify-intro">
-                  Upload your GST certificate or business proof so our team can review your dealer account.
+                  Upload your GST certificate or business proof so our team
+                  can review your dealer account.
                 </p>
 
                 {dealer?.verified ? (
@@ -264,7 +310,8 @@ export function Layout() {
                     </svg>
                     <strong>Document uploaded successfully.</strong>
                     <p>
-                      Your verification is pending admin review. Bidding will be available after approval.
+                      Your verification is pending admin review. Bidding will
+                      be available after approval.
                     </p>
                     <p className="d-verify-filename">{selectedFile}</p>
                   </div>
@@ -275,7 +322,9 @@ export function Layout() {
                       className="d-file-hidden"
                       type="file"
                       accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                      onChange={(event) => uploadSelectedFile(event.target.files?.[0])}
+                      onChange={(event) =>
+                        uploadSelectedFile(event.target.files?.[0])
+                      }
                     />
 
                     <button
@@ -288,11 +337,15 @@ export function Layout() {
                         <>
                           <span className="d-spinner" aria-hidden="true" />
                           <strong>Uploading...</strong>
-                          <small>Please wait while we securely upload your file</small>
+                          <small>
+                            Please wait while we securely upload your file
+                          </small>
                         </>
                       ) : (
                         <>
-                          <strong>{uploadState === 'error' ? 'Try again' : 'Verify'}</strong>
+                          <strong>
+                            {uploadState === 'error' ? 'Try again' : 'Verify'}
+                          </strong>
                           <small>Upload document to continue</small>
                         </>
                       )}
@@ -303,17 +356,22 @@ export function Layout() {
                     </p>
 
                     {uploadError && (
-                      <p className="d-alert" role="alert">{uploadError}</p>
+                      <p className="d-alert" role="alert">
+                        {uploadError}
+                      </p>
                     )}
 
                     {selectedFile && (
-                      <p className="d-verify-filename">Selected: {selectedFile}</p>
+                      <p className="d-verify-filename">
+                        Selected: {selectedFile}
+                      </p>
                     )}
                   </>
                 )}
 
                 <p className="d-verify-footnote">
-                  Uploading a document submits it for review. Only an administrator can approve your account.
+                  Uploading a document submits it for review. Only an
+                  administrator can approve your account.
                 </p>
               </div>
             </section>

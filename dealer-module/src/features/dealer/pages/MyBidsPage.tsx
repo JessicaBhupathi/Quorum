@@ -1,89 +1,210 @@
-import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { api } from '../api';
-import { useDealer } from '../auth/AuthContext';
-import { BidStatusBadge } from '../components/StatusBadge';
-import { discountPct, formatDate, inr } from '../lib/format';
-import { useAsync } from '../lib/useAsync';
-import { paths } from '../routes';
-import type { BidStatus } from '../types';
 
-type Filter = 'all' | BidStatus;
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'sealed', label: 'Pending' },
-  { value: 'won', label: 'Approved' },
-  { value: 'lost', label: 'Rejected' },
-];
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { useDealer } from '../auth/AuthContext';
+import {
+  refreshExpiredDealerBids,
+  type DealerCreatedBid,
+} from '../operations/dealerBids';
+import { inr } from '../lib/format';
+
+function formatBidDate(value: string): string {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+
+  return date.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export function MyBidsPage() {
   const dealer = useDealer();
   const location = useLocation();
+
   const notice = (location.state as { notice?: string } | null)?.notice;
-  const [filter, setFilter] = useState<Filter>('all');
-  const { data, error, loading, reload } = useAsync(() => api.listMyBids(dealer.id), [dealer.id]);
 
-  if (loading) return <p className="d-loading" role="status">Loading your bids...</p>;
-  if (error || !data) {
-    return (
-      <p className="d-alert" role="alert">
-        {error ?? 'Could not load your bids.'} <button className="d-link" type="button" onClick={reload}>Try again</button>
-      </p>
-    );
-  }
+  const [createdBids, setCreatedBids] = useState<DealerCreatedBid[]>([]);
 
-  const count = (f: Filter) => (f === 'all' ? data.length : data.filter((b) => b.status === f).length);
-  const shown = filter === 'all' ? data : data.filter((b) => b.status === filter);
+  useEffect(() => {
+    setCreatedBids(refreshExpiredDealerBids(dealer.id));
+  }, [dealer.id]);
+
+  const activeCount = createdBids.filter(
+    (bid) => bid.status === 'active',
+  ).length;
+
+  const expiredCount = createdBids.filter(
+    (bid) => bid.status === 'expired',
+  ).length;
+
+  const companyBidNumbers = new Map<string, number>();
 
   return (
-    <>
-      <h1>My bids</h1>
-      {notice && <p className="d-notice d-notice--ok" role="status">{notice}</p>}
-      <div className="d-chips" role="group" aria-label="Filter bids by status">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            className={filter === f.value ? 'd-chipbtn is-active' : 'd-chipbtn'}
-            aria-pressed={filter === f.value}
-            onClick={() => setFilter(f.value)}
-          >
-            {f.label} ({count(f.value)})
-          </button>
-        ))}
-      </div>
+    <main className="dealer-operations">
+      <header className="operations-page-header">
+        <div>
+          <p className="operations-eyebrow">DEALER WORKSPACE</p>
+          <h1>My Bids</h1>
+          <p>
+            View and manage each of your independently created company bids.
+          </p>
+        </div>
 
-      {shown.length === 0 ? (
-        <p className="d-empty">
-          {data.length === 0 ? 'You have not placed any bids yet. ' : 'No bids with this status. '}
-          <Link to={paths.pools}>Browse available pools</Link>
+        <Link
+          to="/dealer/create-bid"
+          className="operations-primary-link"
+        >
+          + Create New Bid
+        </Link>
+      </header>
+
+      {notice && (
+        <p className="d-notice d-notice--ok" role="status">
+          {notice}
         </p>
-      ) : (
-        <ul className="d-list">
-          {shown.map((b) => (
-            <li key={b.id} className="d-card d-bid">
-              <div className="d-bid__head">
-                <div>
-                  <h2>{b.pool.title}</h2>
-                  <p className="d-muted">{b.pool.city || 'Location unavailable'} · Bid #{b.id} · Submitted {formatDate(b.submittedAt)}</p>
-                </div>
-                <BidStatusBadge status={b.status} />
-              </div>
-              <dl className="d-tiers">
-                {b.tiers.map((t) => (
-                  <div key={t.minBuyers}>
-                    <dt>{t.minBuyers} buyers</dt>
-                    <dd>{inr(t.price)} <small>({discountPct(b.pool.standardPrice, t.price)}% off)</small></dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="d-muted">Standard price: {inr(b.pool.standardPrice)} · {b.pool.memberCount} buyers joined / {b.pool.maxBuyers} target</p>
-              <p className="d-muted">This submitted bid is locked and cannot be edited or withdrawn.</p>
-              <Link to={paths.pool(b.poolId)}>View bid details<span className="d-sr"> for {b.pool.title}</span></Link>
-            </li>
-          ))}
-        </ul>
       )}
-    </>
+
+      <section className="operations-bid-stats">
+        <div className="operations-bid-stat">
+          <span>Total created bids</span>
+          <strong>{createdBids.length}</strong>
+        </div>
+
+        <div className="operations-bid-stat">
+          <span>Active bids</span>
+          <strong>{activeCount}</strong>
+        </div>
+
+        <div className="operations-bid-stat">
+          <span>Expired bids</span>
+          <strong>{expiredCount}</strong>
+        </div>
+      </section>
+
+      <section className="operations-my-bids-section">
+        <div className="operations-my-bids-heading">
+          <div>
+            <p className="operations-eyebrow">YOUR BID MANAGEMENT</p>
+            <h2>Company Buyer Group Bids</h2>
+            <p>
+              Each bid is managed independently. Open a bid to view its
+              associated buyer requests.
+            </p>
+          </div>
+
+          <span className="operations-bid-count">
+            {createdBids.length} {createdBids.length === 1 ? 'Bid' : 'Bids'}
+          </span>
+        </div>
+
+        {createdBids.length === 0 ? (
+          <section className="operations-form-card operations-create-intro">
+            <div className="operations-create-icon">+</div>
+            <h2>No bids created yet</h2>
+            <p>
+              You have not created any company buyer group bids.
+              Create your first bid to get started.
+            </p>
+            <Link
+              to="/dealer/create-bid"
+              className="operations-primary-link"
+            >
+              Create your first bid
+            </Link>
+          </section>
+        ) : (
+          <div className="operations-my-bids-grid">
+            {createdBids.map((bid) => {
+              const companyKey = bid.companyName.trim().toLowerCase();
+              const number =
+                (companyBidNumbers.get(companyKey) ?? 0) + 1;
+
+              companyBidNumbers.set(companyKey, number);
+
+              return (
+                <article
+                  className="operations-created-bid-card"
+                  key={bid.id}
+                >
+                  <div className="operations-created-bid-top">
+                    <div>
+                      <p className="operations-eyebrow">
+                        BID #{number}
+                      </p>
+                      <h3>{bid.companyName}</h3>
+                      <p className="operations-created-bid-location">
+                        {bid.city} · {bid.buyerCount}-buyer group
+                      </p>
+                    </div>
+
+                    <span
+                      className={`operations-request-status is-${bid.status}`}
+                    >
+                      {bid.status === 'active' ? 'Active' : 'Expired'}
+                    </span>
+                  </div>
+
+                  <div className="operations-created-bid-product">
+                    <div>
+                      <span>Product</span>
+                      <strong>{bid.productName}</strong>
+                    </div>
+                    <div>
+                      <span>Model</span>
+                      <strong>{bid.modelName}</strong>
+                    </div>
+                  </div>
+
+                  <div className="operations-created-bid-details">
+                    <div>
+                      <span>Available quantity</span>
+                      <strong>{bid.quantity} units</strong>
+                    </div>
+                    <div>
+                      <span>Unit price</span>
+                      <strong>{inr(bid.unitPrice)}</strong>
+                    </div>
+                  </div>
+
+                  <div className="operations-created-bid-dates">
+                    <div>
+                      <span>Created</span>
+                      <strong>{formatBidDate(bid.createdAt)}</strong>
+                    </div>
+                    <div>
+                      <span>Expires</span>
+                      <strong>{formatBidDate(bid.expiresAt)}</strong>
+                    </div>
+                  </div>
+
+                  {bid.status === 'expired' && (
+                    <p className="operations-expired-message">
+                      This bid has expired. Buyer requests can no longer
+                      be accepted or declined.
+                    </p>
+                  )}
+
+                  <div className="operations-created-bid-footer">
+                    <span className="operations-bid-reference">
+                      {bid.id}
+                    </span>
+
+                    <Link
+                      to={`/dealer/bids/${encodeURIComponent(bid.id)}`}
+                      className="operations-primary-link"
+                    >
+                      View bid details →
+                    </Link>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </main>
   );
 }

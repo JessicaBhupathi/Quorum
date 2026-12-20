@@ -36,18 +36,30 @@ export interface CompanyModel {
   name: string;
   modelNumber: string;
   category: string;
+
+  // Reference price and dealer stock fields are used by the bid workflow.
   unitPrice: number;
   availableQuantity: number;
+
+  // Buyer demand quantities shown on the Company Pools page.
+  mainPoolQuantity?: number;
+  waitingListQuantity?: number;
 }
 
 export interface CompanyPool {
   id: string;
   companyName: string;
   city: string;
+  groupLabel?: string;
   status: OperationsStatus;
   currentBuyers: number;
   capacity: DealerTierSize;
   closesAt: string;
+
+  // Confirmed main-pool buyers and potential waiting-list buyers.
+  mainPoolBuyerCount?: number;
+  waitingListBuyerCount?: number;
+
   models: CompanyModel[];
 }
 

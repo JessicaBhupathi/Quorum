@@ -7,8 +7,11 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
       id: 'company-samsung-001',
       companyName: 'Samsung Electronics',
       city: 'Hyderabad',
+      groupLabel: 'Hyderabad Group A',
       status: 'open',
       currentBuyers: 12,
+      mainPoolBuyerCount: 12,
+      waitingListBuyerCount: 5,
       capacity: 20,
       closesAt: '2026-12-25T18:00:00Z',
       models: [
@@ -19,6 +22,8 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
           category: 'Smartphone',
           unitPrice: 65000,
           availableQuantity: 8,
+          mainPoolQuantity: 5,
+          waitingListQuantity: 2,
         },
         {
           id: 'samsung-a55',
@@ -27,6 +32,8 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
           category: 'Smartphone',
           unitPrice: 35000,
           availableQuantity: 15,
+          mainPoolQuantity: 9,
+          waitingListQuantity: 4,
         },
         {
           id: 'samsung-s24ultra',
@@ -35,6 +42,8 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
           category: 'Smartphone',
           unitPrice: 110000,
           availableQuantity: 5,
+          mainPoolQuantity: 3,
+          waitingListQuantity: 1,
         },
         {
           id: 'samsung-m35',
@@ -43,6 +52,8 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
           category: 'Smartphone',
           unitPrice: 20000,
           availableQuantity: 20,
+          mainPoolQuantity: 7,
+          waitingListQuantity: 3,
         },
       ],
     },
@@ -50,8 +61,11 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
       id: 'company-lg-002',
       companyName: 'LG Electronics',
       city: 'Bengaluru',
+      groupLabel: 'Bengaluru Group A',
       status: 'bidding',
       currentBuyers: 15,
+      mainPoolBuyerCount: 15,
+      waitingListBuyerCount: 7,
       capacity: 20,
       closesAt: '2026-12-22T18:00:00Z',
       models: [
@@ -62,6 +76,8 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
           category: 'Television',
           unitPrice: 145000,
           availableQuantity: 6,
+          mainPoolQuantity: 5,
+          waitingListQuantity: 2,
         },
         {
           id: 'lg-uhd',
@@ -70,6 +86,8 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
           category: 'Television',
           unitPrice: 42000,
           availableQuantity: 12,
+          mainPoolQuantity: 10,
+          waitingListQuantity: 4,
         },
         {
           id: 'lg-ac',
@@ -78,6 +96,8 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
           category: 'Air Conditioner',
           unitPrice: 48000,
           availableQuantity: 10,
+          mainPoolQuantity: 6,
+          waitingListQuantity: 3,
         },
       ],
     },
@@ -85,8 +105,11 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
       id: 'company-sony-003',
       companyName: 'Sony India',
       city: 'Chennai',
+      groupLabel: 'Chennai Group A',
       status: 'sealed',
       currentBuyers: 20,
+      mainPoolBuyerCount: 20,
+      waitingListBuyerCount: 4,
       capacity: 20,
       closesAt: '2026-12-18T18:00:00Z',
       models: [
@@ -97,6 +120,8 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
           category: 'Television',
           unitPrice: 125000,
           availableQuantity: 7,
+          mainPoolQuantity: 7,
+          waitingListQuantity: 2,
         },
         {
           id: 'sony-bravia43',
@@ -105,10 +130,47 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
           category: 'Television',
           unitPrice: 52000,
           availableQuantity: 13,
+          mainPoolQuantity: 13,
+          waitingListQuantity: 2,
+        },
+      ],
+    },
+    {
+      id: 'company-samsung-004',
+      companyName: 'Samsung Electronics',
+      city: 'Hyderabad',
+      groupLabel: 'Hyderabad Group B',
+      status: 'open',
+      currentBuyers: 8,
+      mainPoolBuyerCount: 8,
+      waitingListBuyerCount: 3,
+      capacity: 20,
+      closesAt: '2026-12-28T18:00:00Z',
+      models: [
+        {
+          id: 'samsung-s24',
+          name: 'Samsung Galaxy S24',
+          modelNumber: 'SM-S921',
+          category: 'Smartphone',
+          unitPrice: 65000,
+          availableQuantity: 8,
+          mainPoolQuantity: 4,
+          waitingListQuantity: 1,
+        },
+        {
+          id: 'samsung-a55',
+          name: 'Samsung Galaxy A55',
+          modelNumber: 'SM-A556',
+          category: 'Smartphone',
+          unitPrice: 35000,
+          availableQuantity: 15,
+          mainPoolQuantity: 6,
+          waitingListQuantity: 2,
         },
       ],
     },
   ],
+
   bids: [
     {
       id: 'CBID-1001',
@@ -141,6 +203,7 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
       submittedAt: '2026-12-18T10:30:00Z',
     },
   ],
+
   orders: [
     {
       id: 'ORD-2001',
@@ -171,6 +234,7 @@ export const DEALER_OPERATIONS_DEMO: DealerOperationsData = {
       expectedDelivery: '2027-01-10',
     },
   ],
+
   settlements: [
     {
       id: 'SET-3001',

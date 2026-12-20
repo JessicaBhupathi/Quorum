@@ -1,83 +1,53 @@
 
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useDealer } from '../auth/AuthContext';
-
-type Notification = {
-  id: string;
-  title: string;
-  message: string;
-  time: string;
-  read: boolean;
-};
-
-const STORAGE_PREFIX = 'quorum-dealer-notifications';
-
-function getStorageKey(dealerId: string) {
-  return `${STORAGE_PREFIX}-${dealerId}`;
-}
-
-function isNotification(value: unknown): value is Notification {
-  if (!value || typeof value !== 'object') return false;
-
-  const item = value as Record<string, unknown>;
-
-  return (
-    typeof item.id === 'string' &&
-    typeof item.title === 'string' &&
-    typeof item.message === 'string' &&
-    typeof item.time === 'string' &&
-    typeof item.read === 'boolean'
-  );
-}
-
-function loadNotifications(dealerId: string): Notification[] {
-  try {
-    const saved = localStorage.getItem(getStorageKey(dealerId));
-
-    if (!saved) {
-      return [{
-        id: 'welcome',
-        title: 'Welcome to QUORUM',
-        message: 'Your dealer notification center is ready.',
-        time: new Date().toISOString(),
-        read: false,
-      }];
-    }
-
-    const parsed: unknown = JSON.parse(saved);
-
-    if (!Array.isArray(parsed)) return [];
-
-    return parsed.filter(isNotification);
-  } catch {
-    return [];
-  }
-}
+import {
+  ensureDemoBuyerRequests,
+  getDealerNotifications,
+  saveDealerNotifications,
+  type DealerNotification,
+} from '../operations/buyerRequests';
 
 export function NotificationCenter() {
   const dealer = useDealer();
   const dealerId = dealer.id;
+  const navigate = useNavigate();
 
-  const [notifications, setNotifications] = useState<Notification[]>(
-    () => loadNotifications(dealerId)
-  );
+  const [notifications, setNotifications] = useState<DealerNotification[]>([]);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    setNotifications(loadNotifications(dealerId));
+    ensureDemoBuyerRequests(dealerId);
+
+    const saved = getDealerNotifications(dealerId);
+
+    setNotifications(
+      saved.length > 0
+        ? saved
+        : [
+            {
+              id: 'welcome',
+              title: 'Welcome to QUORUM',
+              message: 'Your dealer notification centre is ready.',
+              time: new Date().toISOString(),
+              read: false,
+            },
+          ],
+    );
+
     setOpen(false);
   }, [dealerId]);
 
   const unreadCount = notifications.filter((item) => !item.read).length;
 
   useEffect(() => {
+    if (notifications.length === 0) return;
+
     try {
-      localStorage.setItem(
-        getStorageKey(dealerId),
-        JSON.stringify(notifications)
-      );
+      saveDealerNotifications(dealerId, notifications);
     } catch {
-      // Keep the notification center usable if storage is unavailable.
+      // Notifications remain usable for the current session.
     }
   }, [notifications, dealerId]);
 
@@ -110,20 +80,29 @@ export function NotificationCenter() {
 
   function markAllRead() {
     setNotifications((current) =>
-      current.map((item) => ({ ...item, read: true }))
+      current.map((item) => ({ ...item, read: true })),
     );
   }
 
   function markRead(id: string) {
     setNotifications((current) =>
       current.map((item) =>
-        item.id === id ? { ...item, read: true } : item
-      )
+        item.id === id ? { ...item, read: true } : item,
+      ),
     );
   }
 
   function clearNotifications() {
     setNotifications([]);
+  }
+
+  function openNotification(item: DealerNotification) {
+    markRead(item.id);
+    setOpen(false);
+
+    if (item.requestId) {
+      navigate(`/dealer/create-bid?request=${encodeURIComponent(item.requestId)}`);
+    }
   }
 
   function formatTime(value: string) {
@@ -177,7 +156,7 @@ export function NotificationCenter() {
               aria-label="Close notifications"
               onClick={() => setOpen(false)}
             >
-              ×
+              X
             </button>
           </div>
 
@@ -203,7 +182,12 @@ export function NotificationCenter() {
                     type="button"
                     key={item.id}
                     className={`d-notification-item ${item.read ? 'is-read' : 'is-unread'}`}
-                    onClick={() => markRead(item.id)}
+                    onClick={() => openNotification(item)}
+                    aria-label={
+                      item.requestId
+                        ? `Open buyer request: ${item.title}`
+                        : item.title
+                    }
                   >
                     <span className="d-notification-dot" />
 
@@ -211,6 +195,9 @@ export function NotificationCenter() {
                       <strong>{item.title}</strong>
                       <span>{item.message}</span>
                       <small>{formatTime(item.time)}</small>
+                      {item.requestId && (
+                        <small>Open buyer request</small>
+                      )}
                     </span>
                   </button>
                 ))}
@@ -218,7 +205,7 @@ export function NotificationCenter() {
             </>
           ) : (
             <div className="d-notification-empty">
-              <span aria-hidden="true">✓</span>
+              <span aria-hidden="true">OK</span>
               <strong>You're all caught up!</strong>
               <p>No notifications to display.</p>
             </div>
