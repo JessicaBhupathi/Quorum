@@ -1,5 +1,9 @@
-from fastapi import FastAPI, Depends, HTTPException, status
+import time
+from datetime import datetime
+from fastapi import FastAPI, Depends, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import inspect, text
 
@@ -76,6 +80,52 @@ app.add_middleware(
 )
 
 
+# ---------------- RATE LIMITING (429) ----------------
+
+RATE_LIMIT_STORE = {}
+RATE_LIMIT_MAX_REQUESTS = 30
+RATE_LIMIT_WINDOW_SECONDS = 60
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    timestamps = RATE_LIMIT_STORE.get(client_ip, [])
+    timestamps = [t for t in timestamps if now - t < RATE_LIMIT_WINDOW_SECONDS]
+
+    if len(timestamps) >= RATE_LIMIT_MAX_REQUESTS:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Too many requests. Please slow down (rate limit: 30/min)."}
+        )
+
+    timestamps.append(now)
+    RATE_LIMIT_STORE[client_ip] = timestamps
+    return await call_next(request)
+
+
+# ---------------- HELPERS ----------------
+
+def log_admin_action(
+    db: Session,
+    admin_id: int,
+    action: str,
+    target_type: str = None,
+    target_id: int = None,
+    details: str = None
+):
+    entry = models.AuditLog(
+        admin_id=admin_id,
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        details=details
+    )
+    db.add(entry)
+    db.commit()
+
+
 @app.on_event("startup")
 def seed_default_admin():
     db = SessionLocal()
@@ -117,20 +167,21 @@ def register_user(
             detail="Email already registered"
         )
 
-    if user.role not in ["buyer", "dealer"]:
+    role = (user.role or "").strip().lower()
+    if role not in ["buyer", "dealer", "admin"]:
         raise HTTPException(
             status_code=400,
-            detail="Invalid role"
+            detail="Invalid role. Must be buyer, dealer, or admin."
         )
 
     new_user = models.User(
         name=user.name,
         email=user.email,
         password_hash=hash_password(user.password),
-        role=user.role,
+        role=role,
         business_name=user.business_name,
         gst_number=user.gst_number,
-        status="pending" if user.role == "dealer" else "verified"
+        status="pending" if role == "dealer" else "verified"
     )
 
     try:
@@ -233,6 +284,15 @@ def verify_or_reject_dealer(
     db.commit()
     db.refresh(dealer)
 
+    log_admin_action(
+        db,
+        current_user.user_id,
+        "VERIFY_DEALER",
+        "dealer",
+        dealer.user_id,
+        f"Dealer {dealer.email} status set to {new_status}"
+    )
+
     return {
         "message": f"Dealer status updated to {new_status}",
         "user_id": dealer.user_id,
@@ -307,6 +367,15 @@ def create_admin_pool(
     db.commit()
     db.refresh(new_pool)
 
+    log_admin_action(
+        db,
+        current_user.user_id,
+        "CREATE_POOL",
+        "pool",
+        new_pool.pool_id,
+        f"Created pool for {new_pool.product_name} (target {new_pool.target_qty})"
+    )
+
     return {
         "message": "Pool created successfully",
         "pool_id": new_pool.pool_id,
@@ -331,20 +400,30 @@ def get_all_admin_bids(
     if pool_id is not None:
         query = query.filter(models.Bid.pool_id == pool_id)
     bids = query.order_by(models.Bid.bid_id.desc()).all()
-    return [
-        {
+
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    results = []
+    for b in bids:
+        pool = db.query(models.Pool).filter(models.Pool.pool_id == b.pool_id).first()
+        deadline_passed = bool(pool and pool.deadline and str(pool.deadline) <= today_str)
+        is_revealed = (
+            deadline_passed
+            or b.status in ("approved", "rejected")
+            or bool(pool and pool.status == "published")
+        )
+        results.append({
             "bid_id": b.bid_id,
             "pool_id": b.pool_id,
             "dealer_id": b.dealer_id,
             "dealer_name": b.dealer_name,
-            "offered_price": b.offered_price,
+            "offered_price": b.offered_price if is_revealed else None,
+            "sealed": not is_revealed,
             "min_qty": b.min_qty,
             "delivery_days": b.delivery_days,
-            "notes": b.notes,
+            "notes": b.notes if is_revealed else "Sealed until deadline",
             "status": b.status
-        }
-        for b in bids
-    ]
+        })
+    return results
 
 
 @app.patch("/api/admin/bids/{bid_id}/approve")
@@ -385,6 +464,15 @@ def approve_dealer_bid(
     except Exception:
         db.rollback()
         raise HTTPException(status_code=500, detail="Could not approve bid")
+
+    log_admin_action(
+        db,
+        current_user.user_id,
+        "APPROVE_BID",
+        "bid",
+        winning_bid.bid_id,
+        f"Approved bid #{winning_bid.bid_id} by {winning_bid.dealer_name} for pool #{pool.pool_id} at ₹{winning_bid.offered_price}"
+    )
 
     return {
         "message": "Winning offer approved and published to buyers",
@@ -874,19 +962,9 @@ def get_dealer_products(
         }
         for product in products
     ]
+
+
 # ---------------- MEMBER 4: ADMIN GOVERNANCE APIS ----------------
-
-def log_admin_action(db: Session, admin_id: int, action: str, target_type: str = None, target_id: int = None, details: str = None):
-    entry = models.AuditLog(
-        admin_id=admin_id,
-        action=action,
-        target_type=target_type,
-        target_id=target_id,
-        details=details
-    )
-    db.add(entry)
-    db.commit()
-
 
 @app.get("/api/admin/companies")
 def get_companies(
@@ -1056,7 +1134,7 @@ def get_admin_financials(
     return {
         "deposits_collected": round(deposits_collected, 2),
         "deposits_refunded": round(deposits_refunded, 2),
-        "forfeited_total": round(forfeited_total, 2),
+        "deposits_forfeited": round(forfeited_total, 2),
         "platform_revenue": 0.0,
         "dealer_advances_pending": 0.0
     }
@@ -1067,16 +1145,71 @@ def get_audit_logs(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role("admin"))
 ):
-    logs = db.query(models.AuditLog).order_by(models.AuditLog.log_id.desc()).limit(100).all()
+    logs = db.query(models.AuditLog).order_by(models.AuditLog.log_id.desc()).all()
     return [
         {
-            "log_id": l.log_id,
-            "admin_id": l.admin_id,
-            "action": l.action,
-            "target_type": l.target_type,
-            "target_id": l.target_id,
-            "details": l.details,
-            "created_at": l.created_at.isoformat() if l.created_at else None
+            "id": log.log_id,
+            "admin_id": log.admin_id,
+            "action": log.action,
+            "target_type": log.target_type,
+            "target_id": log.target_id,
+            "details": log.details,
+            "created_at": log.created_at.isoformat() if log.created_at else None
         }
-        for l in logs
+        for log in logs
     ]
+
+
+# ---------------- ADMIN NOTIFICATION RELAY (DEALER <-> BUYER) ----------------
+
+class NotificationCreate(BaseModel):
+    direction: str  # "dealer_to_buyer" or "buyer_to_dealer"
+    sender_email: str
+    recipient_email: str
+    title: str
+    message: str
+
+
+NOTIFICATIONS_DB = []
+
+
+@app.post("/api/admin/notifications", status_code=status.HTTP_201_CREATED)
+def send_admin_notification(
+    payload: NotificationCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role("admin"))
+):
+    if payload.direction not in ("dealer_to_buyer", "buyer_to_dealer"):
+        raise HTTPException(
+            status_code=400,
+            detail="Direction must be 'dealer_to_buyer' or 'buyer_to_dealer'"
+        )
+
+    item = {
+        "id": len(NOTIFICATIONS_DB) + 1,
+        "direction": payload.direction,
+        "sender_email": payload.sender_email.strip(),
+        "recipient_email": payload.recipient_email.strip(),
+        "title": payload.title.strip(),
+        "message": payload.message.strip(),
+        "status": "sent",
+        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M")
+    }
+    NOTIFICATIONS_DB.insert(0, item)
+
+    log_admin_action(
+        db,
+        current_user.user_id,
+        "RELAY_NOTIFICATION",
+        "notification",
+        item["id"],
+        f"{item['direction']}: {item['sender_email']} -> {item['recipient_email']} ({item['title']})"
+    )
+    return {"message": "Notification sent successfully", "notification": item}
+
+
+@app.get("/api/admin/notifications")
+def list_admin_notifications(
+    current_user: models.User = Depends(require_role("admin"))
+):
+    return NOTIFICATIONS_DB

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Governance & Policies | Quorum Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+  <style>
+    .tab-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+    .tab-btn {
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: #cbd5e1;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab-btn.active { background: #ff4d5e; color: #fff; border-color: #ff4d5e; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .gov-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .gov-form input, .gov-form textarea, .gov-form select {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(15, 23, 42, 0.6);
+      color: #f8fafc;
+    }
+    .gov-form textarea { grid-column: 1 / -1; min-height: 70px; }
+    .gov-msg { margin-top: 8px; font-size: 13px; color: #34d399; }
+    .gov-err { color: #f87171; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Quorum Admin</h2>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="manage-users.html">Buyers & Dealers</a>
+    <a href="manage-pools.html">Manage Pools</a>
+    <a href="dealer-bids.html">View Dealer Bids</a>
+    <a href="approve-offer.html">Approve Offers</a>
+    <a href="governance.html" class="active">Governance</a>
+    <a href="#" onclick="logoutUser(); return false;" style="margin-top:auto; color:#f87171;">Logout</a>
+  </div>
+
+  <div class="main">
+    <div class="header">
+      <h1>Governance & Policy Control</h1>
+      <span id="adminBadge" style="color:#475569; font-weight:600;"></span>
+    </div>
+
+    <div class="tab-bar">
+      <button class="tab-btn active" onclick="showTab('companies', this)">Companies</button>
+      <button class="tab-btn" onclick="showTab('policies', this)">Policies (5% / 2.5%)</button>
+      <button class="tab-btn" onclick="showTab('waitlist', this)">Waiting List</button>
+      <button class="tab-btn" onclick="showTab('financials', this)">Financials</button>
+      <button class="tab-btn" onclick="showTab('audit', this)">Audit Logs</button>
+    </div>
+
+    <!-- Companies Tab -->
+    <div id="tab-companies" class="tab-panel active">
+      <div class="card" style="margin-bottom:20px;">
+        <h3>Add Company</h3>
+        <form id="companyForm" class="gov-form" style="margin-top:12px;">
+          <input id="compName" placeholder="Company Name" required>
+          <input id="compCategory" placeholder="Category (e.g. Electronics)">
+          <input id="compDesc" placeholder="Description">
+          <button type="submit">Add Company</button>
+        </form>
+        <div id="companyMsg" class="gov-msg"></div>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Status</th></tr></thead>
+        <tbody id="companiesBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Policies Tab -->
+    <div id="tab-policies" class="tab-panel">
+      <div class="card" style="margin-bottom:20px;">
+        <h3>Publish New Policy Version</h3>
+        <form id="policyForm" class="gov-form" style="margin-top:12px;">
+          <input id="polMainDeposit" type="number" step="0.1" placeholder="Main Pool Deposit %" value="5.0" required>
+          <input id="polWaitDeposit" type="number" step="0.1" placeholder="Waitlist Deposit %" value="2.5" required>
+          <input id="polDealerAdv" type="number" step="0.1" placeholder="Dealer Advance %" value="20.0" required>
+          <input id="polReplaceHrs" type="number" placeholder="Replacement Window (hrs)" value="24" required>
+          <input id="polForfeit" placeholder="Forfeiture Rule" value="Forfeited after pool sealing">
+          <textarea id="polDisclaimer" placeholder="Disclaimer text shown to buyers"></textarea>
+          <button type="submit">Save New Version</button>
+        </form>
+        <div id="policyMsg" class="gov-msg"></div>
+      </div>
+      <table>
+        <thead><tr><th>Version</th><th>Main Deposit</th><th>Waitlist Deposit</th><th>Dealer Advance</th><th>Window (hrs)</th><th>Forfeiture Rule</th></tr></thead>
+        <tbody id="policiesBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Waiting List Tab -->
+    <div id="tab-waitlist" class="tab-panel">
+      <table>
+        <thead><tr><th>ID</th><th>Pool ID</th><th>Buyer ID</th><th>Position</th><th>Deposit Status</th><th>Invite Status</th></tr></thead>
+        <tbody id="waitlistBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Financials Tab -->
+    <div id="tab-financials" class="tab-panel">
+      <div class="cards" id="financialCards">
+        <div class="card"><h3>Deposits Collected</h3><p id="finCollected">—</p></div>
+        <div class="card"><h3>Deposits Refunded</h3><p id="finRefunded">—</p></div>
+        <div class="card"><h3>Forfeited Deposits</h3><p id="finForfeited">—</p></div>
+        <div class="card"><h3>Platform Revenue</h3><p id="finRevenue">—</p></div>
+      </div>
+    </div>
+
+    <!-- Audit Logs Tab -->
+    <div id="tab-audit" class="tab-panel">
+      <table>
+        <thead><tr><th>ID</th><th>Action</th><th>Actor</th><th>Details</th><th>Timestamp</th></tr></thead>
+        <tbody id="auditBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="js/admin.js"></script>
+  <script>
+    const API = (typeof API_BASE !== 'undefined') ? API_BASE : 'http://127.0.0.1:5000/api';
+    const currentUser = checkRoleAccess('admin');
+    if (currentUser) {
+      document.getElementById('adminBadge').innerText = `Logged in as: ${currentUser.name} (ADMIN)`;
+    }
+
+    function authHeaders() {
+      const token = localStorage.getItem('token') || localStorage.getItem('quorum_token') || '';
+      return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+    }
+
+    function showTab(name, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    async function loadCompanies() {
+      const res = await fetch(`${API}/admin/companies`, { headers: authHeaders() });
+      const rows = res.ok ? await res.json() : [];
+      document.getElementById('companiesBody').innerHTML = rows.length
+        ? rows.map(c => `<tr><td>${c.id}</td><td>${c.name || '-'}</td><td>${c.category || '-'}</td><td>${c.status || 'active'}</td></tr>`).join('')
+        : '<tr><td colspan="4">No companies yet.</td></tr>';
+    }
+
+    async function loadPolicies() {
+      const res = await fetch(`${API}/admin/policies`, { headers: authHeaders() });
+      const rows = res.ok ? await res.json() : [];
+      document.getElementById('policiesBody').innerHTML = rows.length
+        ? rows.map(p => `<tr><td>v${p.version ?? p.id}</td><td>${p.main_deposit_pct ?? p.main_pool_deposit_pct ?? 5}%</td><td>${p.waitlist_deposit_pct ?? 2.5}%</td><td>${p.dealer_advance_pct ?? '-'}%</td><td>${p.replacement_window_hours ?? '-'}</td><td>${p.forfeiture_rule ?? '-'}</td></tr>`).join('')
+        : '<tr><td colspan="6">No policy versions yet.</td></tr>';
+    }
+
+    async function loadWaitlist() {
+      const res = await fetch(`${API}/admin/waitlist`, { headers: authHeaders() });
+      const rows = res.ok ? await res.json() : [];
+      document.getElementById('waitlistBody').innerHTML = rows.length
+        ? rows.map(w => `<tr><td>${w.id}</td><td>${w.pool_id}</td><td>${w.buyer_id}</td><td>${w.position ?? '-'}</td><td>${w.deposit_status ?? '-'}</td><td>${w.invite_status ?? w.status ?? '-'}</td></tr>`).join('')
+        : '<tr><td colspan="6">No waiting list entries yet.</td></tr>';
+    }
+
+    async function loadFinancials() {
+      const res = await fetch(`${API}/admin/financials`, { headers: authHeaders() });
+      if (!res.ok) return;
+      const f = await res.json();
+      document.getElementById('finCollected').innerText = `₹${Number(f.deposits_collected || 0).toLocaleString()}`;
+      document.getElementById('finRefunded').innerText = `₹${Number(f.deposits_refunded || 0).toLocaleString()}`;
+      document.getElementById('finForfeited').innerText = `₹${Number(f.deposits_forfeited || 0).toLocaleString()}`;
+      document.getElementById('finRevenue').innerText = `₹${Number(f.platform_revenue || 0).toLocaleString()}`;
+    }
+
+    async function loadAudit() {
+      const res = await fetch(`${API}/admin/audit-logs`, { headers: authHeaders() });
+      const rows = res.ok ? await res.json() : [];
+      document.getElementById('auditBody').innerHTML = rows.length
+        ? rows.map(a => `<tr><td>${a.id}</td><td>${a.action}</td><td>${a.actor_email || a.admin_id || '-'}</td><td>${a.details || '-'}</td><td>${a.created_at || '-'}</td></tr>`).join('')
+        : '<tr><td colspan="5">No audit logs yet.</td></tr>';
+    }
+
+    document.getElementById('companyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch(`${API}/admin/companies`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          name: document.getElementById('compName').value.trim(),
+          category: document.getElementById('compCategory').value.trim(),
+          description: document.getElementById('compDesc').value.trim()
+        })
+      });
+      const msg = document.getElementById('companyMsg');
+      if (res.ok) {
+        msg.className = 'gov-msg';
+        msg.innerText = 'Company added.';
+        e.target.reset();
+        loadCompanies();
+        loadAudit();
+      } else {
+        msg.className = 'gov-msg gov-err';
+        msg.innerText = 'Failed to add company.';
+      }
+    });
+
+    document.getElementById('policyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch(`${API}/admin/policies`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          main_deposit_pct: Number(document.getElementById('polMainDeposit').value),
+          waitlist_deposit_pct: Number(document.getElementById('polWaitDeposit').value),
+          dealer_advance_pct: Number(document.getElementById('polDealerAdv').value),
+          replacement_window_hours: Number(document.getElementById('polReplaceHrs').value),
+          forfeiture_rule: document.getElementById('polForfeit').value.trim(),
+          disclaimer: document.getElementById('polDisclaimer').value.trim()
+        })
+      });
+      const msg = document.getElementById('policyMsg');
+      if (res.ok) {
+        msg.className = 'gov-msg';
+        msg.innerText = 'New policy version saved.';
+        loadPolicies();
+        loadAudit();
+      } else {
+        msg.className = 'gov-msg gov-err';
+        msg.innerText = 'Failed to save policy.';
+      }
+    });
+
+    loadCompanies();
+    loadPolicies();
+    loadWaitlist();
+    loadFinancials();
+    loadAudit();
+  </script>
+</body>
+</html>
